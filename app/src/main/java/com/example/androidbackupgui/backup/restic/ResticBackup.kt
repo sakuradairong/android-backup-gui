@@ -1,6 +1,8 @@
 package com.example.androidbackupgui.backup.restic
 
 import android.util.Log
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.core.AppError
 import com.example.androidbackupgui.backup.core.AppResult
 import com.example.androidbackupgui.backup.core.err
@@ -82,7 +84,7 @@ class ResticBackup(
                 }
 
             if (result.exitCode != 0) {
-                return@withContext err(AppError.Restic("restic backup 失败", result.exitCode, result.stderr))
+                return@withContext err(AppError.Restic("restic backup 失败", result.exitCode, result.stderr, displayText = text(R.string.restic_command_failed, "backup")))
             }
             parseBackupSummary(result.stdout)
         }
@@ -104,6 +106,6 @@ class ResticBackup(
                 // keep looking
             }
         }
-        return err(AppError.Parse("restic 备份输出未找到摘要信息", "stdout=" + stdout.length))
+        return err(AppError.Parse("restic 备份输出未找到摘要信息", "stdout=" + stdout.length, displayText = text(R.string.restic_backup_summary_missing)))
     }
 }

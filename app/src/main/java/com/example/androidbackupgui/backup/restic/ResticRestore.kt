@@ -1,5 +1,8 @@
 package com.example.androidbackupgui.backup.restic
 
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.core.AppError
 import com.example.androidbackupgui.backup.core.AppResult
 import com.example.androidbackupgui.backup.core.err
@@ -37,10 +40,12 @@ class ResticRestore(
         backendUser: String = "",
         backendPass: String = "",
         backendShare: String = "",
-        onProgress: suspend (String) -> Unit = {},
+        onProgress: suspend (ResticTransferProgress) -> Unit = {},
     ): AppResult<Unit> =
         withContext(Dispatchers.IO) {
-            val emit: suspend (String) -> Unit = { s -> withContext(Dispatchers.Main) { onProgress(s) } }
+            suspend fun emit(message: AppText, fraction: Float? = null) {
+                withContext(Dispatchers.Main) { onProgress(ResticTransferProgress(message, fraction)) }
+            }
             File(targetPath).mkdirs()
 
             val args = mutableListOf("restore", snapshotId, "--target", targetPath, "--json")
@@ -70,17 +75,19 @@ class ResticRestore(
                             val progress = resticJson.decodeFromString<ResticWrapper.ResticProgress>(line)
                             when (progress.messageType) {
                                 "status" -> {
-                                    val percent = "%.1f".format(progress.percentDone * 100)
-                                    emit("恢复进度: $percent%")
+                                    emit(
+                                        text(R.string.restic_restore_progress, progress.percentDone * 100),
+                                        progress.percentDone.toFloat().coerceIn(0f, 1f),
+                                    )
                                 }
 
                                 "summary" -> {
-                                    emit("恢复完成: ${progress.totalFiles} 个文件")
+                                    emit(text(R.string.restic_restore_files, progress.totalFiles))
                                 }
                             }
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
-                            emit(line)
+                            emit(AppText.Raw(line))
                         }
                     }
                 }
@@ -88,7 +95,7 @@ class ResticRestore(
             if (result.exitCode == 0) {
                 AppResult.Success(Unit)
             } else {
-                err(AppError.Restic("restic restore 失败", result.exitCode, result.stderr))
+                err(AppError.Restic("restic restore 失败", result.exitCode, result.stderr, displayText = text(R.string.restic_command_failed, "restore")))
             }
         }
 

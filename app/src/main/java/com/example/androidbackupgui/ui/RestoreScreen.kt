@@ -17,6 +17,7 @@ import com.example.androidbackupgui.R
 import com.example.androidbackupgui.ui.components.AppListItem
 import com.example.androidbackupgui.ui.theme.Spacing
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RestoreScreen(viewModel: RestoreViewModel = viewModel()) {
     val context = LocalContext.current
@@ -41,23 +42,20 @@ fun RestoreScreen(viewModel: RestoreViewModel = viewModel()) {
                 modifier = Modifier.padding(Spacing.card),
                 verticalArrangement = Arrangement.spacedBy(Spacing.itemGap),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     OutlinedButton(
                         onClick = { viewModel.loadDefaultDir(context) },
                         enabled = !state.isRunning,
-                        modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.source_local)) }
 
                     OutlinedButton(
                         onClick = { dirPickerLauncher.launch(null) },
                         enabled = !state.isRunning,
-                        modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.source_select_dir)) }
 
                     Button(
                         onClick = { viewModel.listResticSnapshots(context) },
                         enabled = !state.isRunning && state.resticConfig != null,
-                        modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.source_restic_snapshots)) }
                 }
 
@@ -79,22 +77,21 @@ fun RestoreScreen(viewModel: RestoreViewModel = viewModel()) {
 
         ProgressBlock(
             isRunning = state.isRunning,
-            statusText = state.statusText,
+            statusText = state.statusText.asString(),
             progressCurrent = state.progressCurrent,
             progressTotal = state.progressTotal,
             progressStage = state.progressStage,
             progressPackageName = state.progressPackageName,
-            progressMessage = state.progressMessage,
+            progressMessage = state.progressMessage.asString(),
             progressPercent = state.progressPercent,
-            stageDisplayName = ::restoreStageDisplayName,
+            stageLabelRes = ::restoreStageLabelRes,
         )
 
         if (state.packages.isNotEmpty()) {
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = Spacing.pageHorizontal, vertical = Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 TextButton(
@@ -105,16 +102,20 @@ fun RestoreScreen(viewModel: RestoreViewModel = viewModel()) {
                     onClick = { viewModel.clearSelection() },
                     enabled = !state.isRunning,
                 ) { Text(stringResource(R.string.action_deselect_all_apps)) }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    stringResource(R.string.restore_wifi),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Switch(
-                    checked = state.restoreWifi,
-                    onCheckedChange = { viewModel.toggleRestoreWifi(it) },
-                    enabled = !state.isRunning,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    Text(
+                        stringResource(R.string.restore_wifi),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Switch(
+                        checked = state.restoreWifi,
+                        onCheckedChange = { viewModel.toggleRestoreWifi(it) },
+                        enabled = !state.isRunning,
+                    )
+                }
             }
         }
 
@@ -196,7 +197,7 @@ private fun RestoreConfirmDialog(
                 R.string.restore_source,
                 "Restic ${state.selectedSnapshot.time.take(19)}",
             )
-        else -> stringResource(R.string.restore_source, "未知")
+        else -> stringResource(R.string.restore_source, stringResource(R.string.unknown))
     }
 
     AlertDialog(

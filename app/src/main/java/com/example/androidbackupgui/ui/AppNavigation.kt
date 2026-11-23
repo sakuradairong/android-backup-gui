@@ -1,9 +1,12 @@
 package com.example.androidbackupgui.ui
 
+import androidx.annotation.StringRes
+import com.example.androidbackupgui.R
+
 /** Navigation destinations */
-enum class Screen(val label: String, val icon: String) {
-    BACKUP("应用备份", "backup"),
-    RESTORE("应用恢复", "restore"),
-    CONFIG("备份配置", "settings"),
-    LOG("运行日志", "logs")
+enum class Screen(@StringRes val titleRes: Int) {
+    BACKUP(R.string.title_backup),
+    RESTORE(R.string.title_restore),
+    CONFIG(R.string.title_settings),
+    LOG(R.string.log_title),
 }

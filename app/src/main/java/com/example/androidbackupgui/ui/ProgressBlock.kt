@@ -1,5 +1,6 @@
 package com.example.androidbackupgui.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.androidbackupgui.R
 
 /**
  * 备份/恢复通用结构化进度展示组件，三态：
@@ -23,8 +27,8 @@ import androidx.compose.ui.unit.dp
  *  - [isRunning] && 无结构化进度：圆形 spinner + [statusText]
  *  - !isRunning：仅显示 [statusText]
  *
- * 阶段名通过 [stageDisplayName] 映射，由调用方提供（备份/恢复各有自己的映射表，
- * 见 [backupStageDisplayName] / [restoreStageDisplayName]）。
+ * 阶段名通过 [stageLabelRes] 映射，由调用方提供（备份/恢复各有自己的映射表，
+ * 见 [backupStageLabelRes] / [restoreStageLabelRes]）。
  *
  * 失败语义：当 [progressStage] 为 "partial" 时进度条与计数使用 error 色，
  * 用于让用户在多个应用部分失败时立刻察觉（备份工具的关键诉求）。
@@ -41,9 +45,11 @@ fun ProgressBlock(
     progressPackageName: String,
     progressMessage: String,
     progressPercent: Float?,
-    stageDisplayName: (String) -> String,
+    stageLabelRes: (String) -> Int?,
     modifier: Modifier = Modifier,
 ) {
+    val labelRes = stageLabelRes(progressStage)
+    val stageLabel = if (labelRes != null) stringResource(labelRes) else progressStage
     val isError = progressStage == "partial"
     if (isRunning && progressTotal > 0) {
         val counterColor = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
@@ -55,13 +61,16 @@ fun ProgressBlock(
         Column(modifier = modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text =
-                        stageDisplayName(progressStage) +
+                        stageLabel +
                             if (progressPackageName.isNotEmpty()) " — $progressPackageName" else "",
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -83,7 +92,8 @@ fun ProgressBlock(
                     text = progressMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -110,30 +120,36 @@ fun ProgressBlock(
     }
 }
 
-/** 备份阶段标识 → 用户友好中文名。pure function，便于单元测试。 */
-fun backupStageDisplayName(stage: String): String =
+@StringRes
+internal fun backupStageLabelRes(stage: String): Int? =
     when (stage) {
-        "apk" -> "备份 APK"
-        "data" -> "备份数据"
-        "obb" -> "备份 OBB"
-        "ssaid" -> "备份 SSAID"
-        "appdone" -> "已完成"
-        "restic" -> "上传至 Restic"
-        "done" -> "完成"
-        "partial" -> "部分完成"
-        else -> stage.ifEmpty { "处理中" }
+        "apk" -> R.string.stage_backup_apk
+        "data" -> R.string.stage_backup_data
+        "obb" -> R.string.stage_backup_obb
+        "ssaid" -> R.string.stage_backup_ssaid
+        "restic" -> R.string.stage_upload
+        else -> commonStageLabelRes(stage)
     }
 
-/** 恢复阶段标识 → 用户友好中文名。pure function，便于单元测试。 */
-fun restoreStageDisplayName(stage: String): String =
+@StringRes
+internal fun restoreStageLabelRes(stage: String): Int? =
     when (stage) {
-        "install" -> "安装 APK"
-        "data" -> "恢复数据"
-        "obb" -> "恢复 OBB"
-        "ssaid" -> "恢复 SSAID"
-        "permissions" -> "恢复权限"
-        "appdone" -> "已完成"
-        "done" -> "完成"
-        "partial" -> "部分完成"
-        else -> stage.ifEmpty { "处理中" }
+        "install" -> R.string.stage_restore_install
+        "data" -> R.string.stage_restore_data
+        "obb" -> R.string.stage_restore_obb
+        "ssaid" -> R.string.stage_restore_ssaid
+        "permissions" -> R.string.stage_restore_permissions
+        "restic" -> R.string.stage_download
+        else -> commonStageLabelRes(stage)
+    }
+
+@StringRes
+private fun commonStageLabelRes(stage: String): Int? =
+    when (stage) {
+        "appdone" -> R.string.stage_app_done
+        "done" -> R.string.status_done
+        "partial" -> R.string.stage_partial
+        "cancelled" -> R.string.status_cancelled
+        "" -> R.string.stage_working
+        else -> null
     }

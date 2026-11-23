@@ -1,8 +1,12 @@
 package com.example.androidbackupgui.ui
 import android.app.Application
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.BackupConfig
 import com.example.androidbackupgui.backup.core.RepoUrlBuilder
 import com.example.androidbackupgui.backup.restic.DefaultResticSessionFactory
@@ -33,11 +37,11 @@ data class BackendDisplay(
     val needsAuth: Boolean = false,
     val isSmb: Boolean = false,
     val computedUrl: String = "",
-    val urlHint: String = "",
+    @StringRes val urlHintRes: Int? = null,
 )
 
 data class ResticStatus(
-    val message: String = "",
+    val message: AppText = AppText.Empty,
     val snapshotCount: Int = 0,
     val initButtonVisible: Boolean = true,
     val initButtonEnabled: Boolean = true,
@@ -120,12 +124,12 @@ class ConfigViewModel(
             val isRemote = backend != "local"
             val needsAuth = backend == "webdav" || backend == "smb"
             val isSmb = backend == "smb"
-            val urlHint =
+            val urlHintRes =
                 when (backend) {
-                    "webdav" -> "WebDAV 地址 (https://host:port/path)"
-                    "smb" -> "SMB 主机地址 (host 或 host:port)"
-                    "rest-server" -> "rest-server 地址 (http://host:port)"
-                    else -> ""
+                    "webdav" -> R.string.config_webdav_url_hint
+                    "smb" -> R.string.config_smb_url_hint
+                    "rest-server" -> R.string.config_rest_server_url_hint
+                    else -> null
                 }
             val computedUrl = RepoUrlBuilder.build(backend, repo, backendUrl)
             return BackendDisplay(
@@ -133,7 +137,7 @@ class ConfigViewModel(
                 needsAuth = needsAuth,
                 isSmb = isSmb,
                 computedUrl = computedUrl,
-                urlHint = urlHint,
+                urlHintRes = urlHintRes,
             )
         }
     }
@@ -188,7 +192,7 @@ class ConfigViewModel(
                     it.copy(
                         resticStatus =
                             it.resticStatus.copy(
-                                message = "已迁移旧版明文密码到加密存储",
+                                message = text(R.string.config_old_password_migrated),
                             ),
                     )
                 }
@@ -271,7 +275,7 @@ class ConfigViewModel(
                             formConfig.resticRepo,
                             formConfig.resticBackendUrl,
                         ),
-                    resticStatus = it.resticStatus.copy(message = "配置已保存到 $configFile"),
+                    resticStatus = it.resticStatus.copy(message = text(R.string.config_saved_path, configFile.toString())),
                 )
             }
             refreshResticStatus(readResticForm())
@@ -317,13 +321,13 @@ class ConfigViewModel(
                     it.copy(
                         resticStatus =
                             it.resticStatus.copy(
-                                message = "配置已导出（密码未包含，需在目标设备上通过应用重新输入）",
+                                message = text(R.string.config_exported_review),
                             ),
                     )
                 }
             } else {
                 _operationEvents.emit(OperationEvent.ConfigExportFailed)
-                _uiState.update { it.copy(resticStatus = it.resticStatus.copy(message = "配置导出失败")) }
+                _uiState.update { it.copy(resticStatus = it.resticStatus.copy(message = text(R.string.event_config_export_failed))) }
             }
         }
     }
@@ -378,7 +382,7 @@ class ConfigViewModel(
                     it.copy(
                         resticStatus =
                             it.resticStatus.copy(
-                                message = "配置已导入，请检查各项设置并保存",
+                                message = text(R.string.config_imported_review),
                             ),
                     )
                 }
@@ -398,7 +402,7 @@ class ConfigViewModel(
                 )
             } else {
                 _operationEvents.emit(OperationEvent.ConfigImportFailed)
-                _uiState.update { it.copy(resticStatus = it.resticStatus.copy(message = "配置导入失败")) }
+                _uiState.update { it.copy(resticStatus = it.resticStatus.copy(message = text(R.string.event_config_import_failed))) }
             }
         }
     }

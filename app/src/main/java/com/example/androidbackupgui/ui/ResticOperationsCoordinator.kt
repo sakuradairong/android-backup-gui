@@ -3,6 +3,10 @@ package com.example.androidbackupgui.ui
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.viewModelScope
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.lines
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.core.AppResult
 import com.example.androidbackupgui.backup.restic.ResticSessionFactory
 import com.example.androidbackupgui.backup.restic.ResticWrapper
@@ -55,7 +59,7 @@ class ResticOperationsCoordinator(
         if (restic == null) {
             updateResticStatus {
                 it.copy(
-                    message = "restic 二进制未就绪，请确保已安装 restic 于 Termux 或 APK 内置版本可用",
+                    message = text(R.string.restic_binary_install_help),
                 )
             }
             initGuard.set(false)
@@ -64,14 +68,14 @@ class ResticOperationsCoordinator(
         Log.i(TAG, "initResticRepo: repo=${form.repo} backend=${form.backend} url=${form.backendUrl}")
 
         if (form.repo.isEmpty() || form.password.isEmpty()) {
-            updateResticStatus { it.copy(message = "请填写仓库路径和密码") }
+            updateResticStatus { it.copy(message = text(R.string.restic_credentials_required)) }
             initGuard.set(false)
             return
         }
 
         updateResticStatus {
             it.copy(
-                message = "正在初始化 restic 仓库…",
+                message = text(R.string.restic_initializing),
                 initButtonEnabled = false,
             )
         }
@@ -95,7 +99,7 @@ class ResticOperationsCoordinator(
                     emitEvent(OperationEvent.InitCompleted)
                     updateResticStatus {
                         it.copy(
-                            message = "仓库初始化成功: ${form.repo}",
+                            message = text(R.string.restic_init_success, form.repo),
                         )
                     }
                     refreshResticStatus(form)
@@ -104,13 +108,13 @@ class ResticOperationsCoordinator(
                     Log.e(TAG, "initResticRepo failed: ${result.exceptionOrNull()?.message}")
                     updateResticStatus {
                         it.copy(
-                            message = "初始化失败: ${result.exceptionOrNull()?.message}",
+                            message = text(R.string.restic_init_error, result.errorOrNull().userDetail()),
                         )
                     }
                     refreshResticStatus(form)
                 }
             } catch (e: Exception) {
-                updateResticStatus { it.copy(message = "初始化异常: ${e.message ?: "未知错误"}") }
+                updateResticStatus { it.copy(message = text(R.string.restic_init_error, errorDetail(e.message))) }
             } finally {
                 initGuard.set(false)
             }
@@ -121,7 +125,7 @@ class ResticOperationsCoordinator(
         if (form.repo.isBlank()) {
             updateResticStatus {
                 ResticStatus(
-                    message = "请填写仓库路径和密码后初始化",
+                    message = text(R.string.restic_credentials_before_init),
                     initButtonVisible = true,
                     statsButtonVisible = false,
                     pruneButtonVisible = false,
@@ -133,7 +137,7 @@ class ResticOperationsCoordinator(
         if (prepareRestic(form.backendDomain) == null) {
             updateResticStatus {
                 ResticStatus(
-                    message = "restic 二进制未就绪",
+                    message = text(R.string.restic_unavailable),
                     initButtonVisible = true,
                     statsButtonVisible = false,
                     pruneButtonVisible = false,
@@ -143,7 +147,7 @@ class ResticOperationsCoordinator(
         }
         val restic = prepareRestic(form.backendDomain)!!
 
-        updateResticStatus { it.copy(message = "正在检测仓库状态…") }
+        updateResticStatus { it.copy(message = text(R.string.restic_checking)) }
 
         // Cancel any stale status check so a slow old coroutine doesn't overwrite new results
         refreshJob?.cancel()
@@ -163,7 +167,7 @@ class ResticOperationsCoordinator(
                     val snapshots = snapshotsResult.getOrDefault(emptyList())
                     updateResticStatus {
                         ResticStatus(
-                            message = "仓库就绪，${snapshots.size} 个快照",
+                            message = text(R.string.restic_ready, snapshots.size),
                             snapshotCount = snapshots.size,
                             initButtonVisible = false,
                             statsButtonVisible = true,
@@ -178,7 +182,7 @@ class ResticOperationsCoordinator(
                     if (hasLock) {
                         updateResticStatus {
                             ResticStatus(
-                                message = "仓库被锁定，请先解锁",
+                                message = text(R.string.restic_locked),
                                 initButtonVisible = false,
                                 statsButtonVisible = false,
                                 pruneButtonVisible = false,
@@ -191,7 +195,7 @@ class ResticOperationsCoordinator(
                         // 统一提示用户显式点「初始化仓库」按钮判断。
                         updateResticStatus {
                             ResticStatus(
-                                message = "仓库未初始化或认证失败，请点击「初始化仓库」",
+                                message = text(R.string.restic_uninitialized),
                                 initButtonVisible = true,
                                 statsButtonVisible = false,
                                 pruneButtonVisible = false,
@@ -206,7 +210,7 @@ class ResticOperationsCoordinator(
     fun unlockResticRepo(form: ResticForm) {
         updateResticStatus {
             it.copy(
-                message = "正在解锁仓库…",
+                message = text(R.string.restic_unlocking),
                 unlockButtonEnabled = false,
             )
         }
@@ -215,7 +219,7 @@ class ResticOperationsCoordinator(
                 prepareRestic(form.backendDomain) ?: run {
                     updateResticStatus {
                         it.copy(
-                            message = "restic 不可用",
+                            message = text(R.string.restic_unavailable),
                             unlockButtonEnabled = true,
                         )
                     }
@@ -233,7 +237,7 @@ class ResticOperationsCoordinator(
                 )
             updateResticStatus {
                 it.copy(
-                    message = if (result.isSuccess) "解锁完成" else "解锁失败: ${result.errorOrNull()?.message}",
+                    message = if (result.isSuccess) text(R.string.restic_unlock_success) else text(R.string.restic_unlock_error, result.errorOrNull().userDetail()),
                     unlockButtonEnabled = true,
                 )
             }
@@ -244,7 +248,7 @@ class ResticOperationsCoordinator(
     fun showResticStats(form: ResticForm) {
         updateResticStatus {
             it.copy(
-                message = "正在读取统计…",
+                message = text(R.string.restic_stats_loading),
                 statsButtonEnabled = false,
             )
         }
@@ -254,7 +258,7 @@ class ResticOperationsCoordinator(
                 emitEvent(OperationEvent.StatsStarted)
                 val restic =
                     prepareRestic(form.backendDomain) ?: run {
-                        updateResticStatus { it.copy(message = "restic 不可用", statsButtonEnabled = true) }
+                        updateResticStatus { it.copy(message = text(R.string.restic_unavailable), statsButtonEnabled = true) }
                         return@launch
                     }
                 val statsResult =
@@ -282,14 +286,14 @@ class ResticOperationsCoordinator(
                 updateResticStatus {
                     it.copy(
                         message =
-                            buildString {
-                                appendLine("快照数: $snapshotCount")
+                            lines(
+                                text(R.string.restic_stats_snapshots, snapshotCount),
                                 if (statsResult.isSuccess) {
-                                    appendLine(statsResult.getOrDefault(""))
+                                    AppText.Raw(statsResult.getOrDefault(""))
                                 } else {
-                                    appendLine("统计读取失败: ${statsResult.errorOrNull()?.message}")
-                                }
-                            },
+                                    text(R.string.restic_stats_error, statsResult.errorOrNull().userDetail())
+                                },
+                            ),
                         snapshotCount = snapshotCount,
                         statsButtonEnabled = true,
                     )
@@ -304,7 +308,7 @@ class ResticOperationsCoordinator(
     fun pruneResticSnapshots(form: ResticForm) {
         updateResticStatus {
             it.copy(
-                message = "正在清理旧快照 (保留 7 天 / 4 周 / 3 月)…",
+                message = text(R.string.restic_pruning_policy),
                 pruneButtonEnabled = false,
             )
         }
@@ -317,7 +321,7 @@ class ResticOperationsCoordinator(
                 // 活动锁导致损坏；仅当 forget 因锁失败时才主动解锁并重试一次。
                 val restic =
                     prepareRestic(form.backendDomain) ?: run {
-                        updateResticStatus { it.copy(message = "restic 不可用", pruneButtonEnabled = true) }
+                        updateResticStatus { it.copy(message = text(R.string.restic_unavailable), pruneButtonEnabled = true) }
                         return@launch
                     }
 
@@ -343,7 +347,7 @@ class ResticOperationsCoordinator(
                         errMsg.contains("lock", ignoreCase = true) ||
                             errMsg.contains("already locked", ignoreCase = true)
                     if (isLockError) {
-                        updateResticStatus { it.copy(message = "检测到锁，正在解锁后重试 forget…") }
+                        updateResticStatus { it.copy(message = text(R.string.restic_prune_unlock_retry)) }
                         restic.unlock(
                             form.repo,
                             form.password,
@@ -361,14 +365,14 @@ class ResticOperationsCoordinator(
                     emitEvent(OperationEvent.PruneFailed)
                     updateResticStatus {
                         it.copy(
-                            message = "forget 失败: ${forgetResult.exceptionOrNull()?.message}",
+                            message = text(R.string.restic_forget_error, forgetResult.errorOrNull().userDetail()),
                             pruneButtonEnabled = true,
                         )
                     }
                     return@launch
                 }
 
-                updateResticStatus { it.copy(message = "正在回收空间…") }
+                updateResticStatus { it.copy(message = text(R.string.restic_reclaiming_space)) }
 
                 val pruneResult =
                     restic.prune(
@@ -384,9 +388,9 @@ class ResticOperationsCoordinator(
                     it.copy(
                         message =
                             if (pruneResult.isSuccess) {
-                                "清理完成！建议执行完整性检查 (check --read-data-subset=5%)"
+                                text(R.string.restic_prune_success)
                             } else {
-                                "prune 失败: ${pruneResult.exceptionOrNull()?.message}"
+                                text(R.string.restic_prune_error, pruneResult.errorOrNull().userDetail())
                             },
                         pruneButtonEnabled = true,
                     )

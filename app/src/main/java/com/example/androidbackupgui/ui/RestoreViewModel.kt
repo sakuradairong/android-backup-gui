@@ -3,8 +3,13 @@ package com.example.androidbackupgui.ui
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.lines
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.AndroidBackupServiceBridge
 import com.example.androidbackupgui.backup.AppInfo
 import com.example.androidbackupgui.backup.BackupConfig
@@ -42,14 +47,14 @@ data class RestoreUiState(
     val resticConfig: BackupConfig? = null,
     val selectedSnapshot: ResticWrapper.ResticSnapshot? = null,
     val isRunning: Boolean = false,
-    val statusText: String = "请选择备份源",
+    val statusText: AppText = text(R.string.restore_start_prompt),
     val showSnapshotPicker: Boolean = false,
     val availableSnapshots: List<ResticWrapper.ResticSnapshot> = emptyList(),
     val progressCurrent: Int = 0,
     val progressTotal: Int = 0,
     val progressStage: String = "",
     val progressPackageName: String = "",
-    val progressMessage: String = "",
+    val progressMessage: AppText = AppText.Empty,
     val progressPercent: Float? = null,
     val restoreWifi: Boolean = false,
     val showRestoreConfirm: Boolean = false,
@@ -114,10 +119,10 @@ class RestoreViewModel(
                     val dir = backupDirs.first()
                     loadFromDir(context, dir)
                 } else {
-                    _state.update { it.copy(statusText = "未找到备份目录") }
+                    _state.update { it.copy(statusText = text(R.string.restore_folder_missing)) }
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(statusText = "选择目录失败: ${e.message}") }
+                _state.update { it.copy(statusText = text(R.string.restore_folder_failed, errorDetail(e.message))) }
             }
         }
     }
@@ -206,12 +211,7 @@ class RestoreViewModel(
                 selectedPackages = emptySet(),
                 restoreWifi = false,
                 statusText =
-                    buildString {
-                        append("共 ${validPkgs.size} 个备份应用")
-                        if (streamingBackupComplete == false) {
-                            append("（流式不完整备份，仅部分数据）")
-                        }
-                    },
+                    backupSourceStatus(R.string.restore_apps_found, validPkgs.size, streamingBackupComplete == false),
                 isStreamingBackup = streamingBackupComplete != null,
                 streamingBackupComplete = streamingBackupComplete != false,
             )
@@ -221,15 +221,15 @@ class RestoreViewModel(
     fun listResticSnapshots(context: Context) {
         val rc =
             _state.value.resticConfig ?: run {
-                _state.update { it.copy(statusText = "未配置 Restic，请先在设置中配置") }
+                _state.update { it.copy(statusText = text(R.string.restore_restic_unconfigured)) }
                 return
             }
         viewModelScope.launch {
-            _state.update { it.copy(isRunning = true, statusText = "正在读取快照…") }
+            _state.update { it.copy(isRunning = true, statusText = text(R.string.restore_snapshots_loading)) }
             try {
                 val restic =
                     resticSessionFactory.prepare(context, rc.resticBackendDomain) ?: run {
-                        _state.update { it.copy(statusText = "restic 不可用", isRunning = false) }
+                        _state.update { it.copy(statusText = text(R.string.restic_unavailable), isRunning = false) }
                         return@launch
                     }
 
@@ -248,12 +248,12 @@ class RestoreViewModel(
                         )
                     }
                 if (result.isFailure) {
-                    _state.update { it.copy(statusText = "读取快照失败: ${result.exceptionOrNull()?.message}", isRunning = false) }
+                    _state.update { it.copy(statusText = text(R.string.restore_snapshots_failed, result.errorOrNull().userDetail()), isRunning = false) }
                     return@launch
                 }
                 val snaps = result.getOrThrow()
                 if (snaps.isEmpty()) {
-                    _state.update { it.copy(statusText = "没有可用的 restic 快照", isRunning = false) }
+                    _state.update { it.copy(statusText = text(R.string.restore_snapshots_empty), isRunning = false) }
                     return@launch
                 }
                 if (snaps.size == 1) {
@@ -264,7 +264,7 @@ class RestoreViewModel(
                     }
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(statusText = "选择快照失败: ${e.message}", isRunning = false) }
+                _state.update { it.copy(statusText = text(R.string.restore_snapshot_select_failed, errorDetail(e.message)), isRunning = false) }
             }
         }
     }
@@ -290,7 +290,7 @@ class RestoreViewModel(
                 val rc = _state.value.resticConfig ?: return@launch
                 val backupPath =
                     snapshot.paths.firstOrNull() ?: run {
-                        _state.update { it.copy(statusText = "快照中找不到备份路径", isRunning = false) }
+                        _state.update { it.copy(statusText = text(R.string.restore_snapshot_path_missing), isRunning = false) }
                         return@launch
                     }
 
@@ -299,7 +299,7 @@ class RestoreViewModel(
 
                 val restic =
                     resticSessionFactory.prepare(context, rc.resticBackendDomain) ?: run {
-                        _state.update { it.copy(statusText = "restic 不可用", isRunning = false) }
+                        _state.update { it.copy(statusText = text(R.string.restic_unavailable), isRunning = false) }
                         return@launch
                     }
 
@@ -324,7 +324,7 @@ class RestoreViewModel(
 
                 val content = tryDump("$backupPath/appList.txt") ?: tryDump("$backupPath/meta/appList.txt")
                 if (content == null) {
-                    _state.update { it.copy(statusText = "无法从快照读取应用列表", isRunning = false) }
+                    _state.update { it.copy(statusText = text(R.string.restore_snapshot_app_list_missing), isRunning = false) }
                     return@launch
                 }
                 val pkgs =
@@ -356,19 +356,14 @@ class RestoreViewModel(
                         selectedPackages = emptySet(),
                         restoreWifi = false,
                         statusText =
-                            buildString {
-                                append("restic 快照共 ${pkgs.size} 个应用")
-                                if (streamingBackupComplete == false) {
-                                    append("（流式不完整备份，仅部分数据）")
-                                }
-                            },
+                            backupSourceStatus(R.string.restore_snapshot_apps_found, pkgs.size, streamingBackupComplete == false),
                         isRunning = false,
                         isStreamingBackup = streamingBackupComplete != null,
                         streamingBackupComplete = streamingBackupComplete != false,
                     )
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(statusText = "加载快照失败: ${e.message}", isRunning = false) }
+                _state.update { it.copy(statusText = text(R.string.restore_snapshot_load_failed, errorDetail(e.message)), isRunning = false) }
             }
         }
     }
@@ -413,7 +408,7 @@ class RestoreViewModel(
         if (s.isStreamingBackup && !s.streamingBackupComplete) {
             _state.update {
                 it.copy(
-                    statusText = "该流式备份标记为不完整，仅包含部分应用数据；请确认缺失 OBB、外部数据、权限、SSAID、Wi-Fi 等内容后再恢复。",
+                    statusText = text(R.string.restore_partial_confirmation_required),
                 )
             }
         }
@@ -426,12 +421,12 @@ class RestoreViewModel(
             it.copy(
                 isRunning = true,
                 taskId = taskId,
-                statusText = "开始恢复 ${toRestore.size} 个应用…",
+                statusText = text(R.string.status_restoring, toRestore.size),
                 progressCurrent = 0,
                 progressTotal = toRestore.size,
                 progressStage = "",
                 progressPackageName = "",
-                progressMessage = "",
+                progressMessage = AppText.Empty,
                 progressPercent = null,
             )
         }
@@ -448,7 +443,7 @@ class RestoreViewModel(
                         context = context,
                         taskId = taskId,
                         taskType = BackupServiceBridge.TASK_TYPE_RESTORE,
-                        statusText = "正在恢复 ${toRestore.size} 个应用…",
+                        statusText = context.getString(R.string.status_restoring, toRestore.size),
                     )
 
                     if (s.selectedSnapshot != null && s.resticConfig != null) {
@@ -458,18 +453,18 @@ class RestoreViewModel(
                     }
                 } catch (e: TaskCancellationRegistry.CancellationException) {
                     _state.update {
-                        it.copy(statusText = "恢复已取消", progressStage = "cancelled", progressMessage = "已取消")
+                        it.copy(statusText = text(R.string.restore_cancelled), progressStage = "cancelled", progressMessage = text(R.string.status_cancelled))
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     _state.update {
-                        it.copy(statusText = "恢复已取消", progressStage = "cancelled", progressMessage = "已取消")
+                        it.copy(statusText = text(R.string.restore_cancelled), progressStage = "cancelled", progressMessage = text(R.string.status_cancelled))
                     }
                     throw e
                 } catch (e: Exception) {
                     _state.update {
                         it.copy(
-                            statusText = "恢复异常: ${e.message}",
-                            progressMessage = e.message ?: "异常",
+                            statusText = text(R.string.restore_failed_detail, errorDetail(e.message)),
+                            progressMessage = errorDetail(e.message),
                             progressStage = "partial",
                         )
                     }
@@ -495,13 +490,13 @@ class RestoreViewModel(
 
         try {
             _state.update {
-                it.copy(statusText = "正在从 restic 快照恢复…", progressStage = "restic", progressMessage = "正在拉取快照…", progressPercent = null)
+                it.copy(statusText = text(R.string.restore_snapshot_start), progressStage = "restic", progressMessage = text(R.string.stage_download), progressPercent = null)
             }
             updateServiceNotification(
                 context = context,
                 taskId = taskId,
                 taskType = BackupServiceBridge.TASK_TYPE_RESTIC,
-                statusText = "正在拉取快照…",
+                statusText = text(R.string.stage_download),
                 current = 0,
                 total = 0,
                 percent = null,
@@ -511,8 +506,8 @@ class RestoreViewModel(
                 resticSessionFactory.prepare(context, config.resticBackendDomain) ?: run {
                     _state.update {
                         it.copy(
-                            statusText = "restic 不可用",
-                            progressMessage = "restic 不可用",
+                            statusText = text(R.string.restic_unavailable),
+                            progressMessage = text(R.string.restic_unavailable),
                             progressStage = "partial",
                         )
                     }
@@ -533,26 +528,23 @@ class RestoreViewModel(
                         backendUser = config.resticBackendUser,
                         backendPass = rBpw,
                         backendShare = config.resticBackendShare,
-                        onProgress = { msg ->
+                        onProgress = { progress ->
                             if (registration.cancelled.get()) throw TaskCancellationRegistry.CancellationException(taskId)
-                            _state.update { it.copy(statusText = msg, progressMessage = msg) }
-                            val pct =
-                                Regex("""(\d{1,3})(?:\.\d+)?%""")
-                                    .find(msg)
-                                    ?.groupValues
-                                    ?.get(1)
-                                    ?.toFloatOrNull()
-                                    ?.div(100f)
-                                    ?.coerceIn(0f, 1f)
-                            _state.update { it.copy(progressPercent = pct) }
+                            _state.update {
+                                it.copy(
+                                    statusText = progress.message,
+                                    progressMessage = progress.message,
+                                    progressPercent = progress.fraction,
+                                )
+                            }
                             updateServiceNotification(
                                 context = context,
                                 taskId = taskId,
                                 taskType = BackupServiceBridge.TASK_TYPE_RESTIC,
-                                statusText = msg,
+                                statusText = progress.message,
                                 current = 0,
                                 total = 0,
-                                percent = pct,
+                                percent = progress.fraction,
                             )
                         },
                     )
@@ -560,8 +552,8 @@ class RestoreViewModel(
             if (restoreResult.isFailure) {
                 _state.update {
                     it.copy(
-                        statusText = "restic 恢复失败: ${restoreResult.exceptionOrNull()?.message}",
-                        progressMessage = "restic 恢复失败",
+                        statusText = text(R.string.restore_snapshot_failed_detail, restoreResult.errorOrNull().userDetail()),
+                        progressMessage = text(R.string.restore_snapshot_failed),
                         selectedSnapshot = null,
                         packages = emptyList(),
                         appInfos = emptyList(),
@@ -572,7 +564,7 @@ class RestoreViewModel(
             }
 
             val restoredDir = File(staging, backupPath.removePrefix("/"))
-            _state.update { it.copy(statusText = "正在从恢复的备份安装应用…", progressPercent = null) }
+            _state.update { it.copy(statusText = text(R.string.restore_installing_apps), progressPercent = null) }
 
             val result =
                 withContext(Dispatchers.IO) {
@@ -585,7 +577,7 @@ class RestoreViewModel(
                             if (registration.cancelled.get()) throw TaskCancellationRegistry.CancellationException(taskId)
                             _state.update {
                                 it.copy(
-                                    statusText = "[${progress.current}/${progress.total}] ${progress.packageName}: ${progress.message}",
+                                    statusText = text(R.string.operation_app_detail, progress.current, progress.total, progress.packageName, progress.message),
                                     progressCurrent = progress.current,
                                     progressTotal = progress.total,
                                     progressStage = progress.stage,
@@ -597,7 +589,7 @@ class RestoreViewModel(
                                 context = context,
                                 taskId = taskId,
                                 taskType = BackupServiceBridge.TASK_TYPE_RESTORE,
-                                statusText = "[${progress.current}/${progress.total}] ${progress.packageName}",
+                                statusText = text(R.string.operation_app_progress, progress.current, progress.total, progress.packageName),
                                 current = progress.current,
                                 total = progress.total,
                                 percent = null,
@@ -609,16 +601,10 @@ class RestoreViewModel(
             val failed = result.failCount
             _state.update {
                 it.copy(
-                    statusText =
-                        buildString {
-                            appendLine("恢复${if (failed > 0) "完成（部分失败）" else "完成！"}")
-                            appendLine("成功: ${result.successCount} 失败: $failed")
-                            if (s.restoreWifi && !wifiOk) appendLine("Wi-Fi 恢复失败")
-                            append("耗时: ${result.elapsedMs / 1000}秒")
-                        },
+                    statusText = restoreResultStatus(result, s.restoreWifi && !wifiOk),
                     progressCurrent = result.successCount,
                     progressStage = if (failed > 0) "partial" else "done",
-                    progressMessage = if (failed > 0) "失败 $failed 个" else "完成",
+                    progressMessage = if (failed > 0) text(R.string.operation_failed_count, failed) else text(R.string.status_done),
                     progressPercent = null,
                 )
             }
@@ -648,7 +634,7 @@ class RestoreViewModel(
                         if (registration.cancelled.get()) throw TaskCancellationRegistry.CancellationException(taskId)
                         _state.update {
                             it.copy(
-                                statusText = "[${progress.current}/${progress.total}] ${progress.packageName}: ${progress.message}",
+                                statusText = text(R.string.operation_app_detail, progress.current, progress.total, progress.packageName, progress.message),
                                 progressCurrent = progress.current,
                                 progressTotal = progress.total,
                                 progressStage = progress.stage,
@@ -660,7 +646,7 @@ class RestoreViewModel(
                             context = context,
                             taskId = taskId,
                             taskType = BackupServiceBridge.TASK_TYPE_RESTORE,
-                            statusText = "[${progress.current}/${progress.total}] ${progress.packageName}",
+                            statusText = text(R.string.operation_app_progress, progress.current, progress.total, progress.packageName),
                             current = progress.current,
                             total = progress.total,
                             percent = null,
@@ -672,16 +658,10 @@ class RestoreViewModel(
         val failed = result.failCount
         _state.update {
             it.copy(
-                statusText =
-                    buildString {
-                        appendLine("恢复${if (failed > 0) "完成（部分失败）" else "完成！"}")
-                        appendLine("成功: ${result.successCount} 失败: $failed")
-                        if (s.restoreWifi && !wifiOk) appendLine("Wi-Fi 恢复失败")
-                        append("耗时: ${result.elapsedMs / 1000}秒")
-                    },
+                statusText = restoreResultStatus(result, s.restoreWifi && !wifiOk),
                 progressCurrent = result.successCount,
                 progressStage = if (failed > 0) "partial" else "done",
-                progressMessage = if (failed > 0) "失败 $failed 个" else "完成",
+                progressMessage = if (failed > 0) text(R.string.operation_failed_count, failed) else text(R.string.status_done),
                 progressPercent = null,
             )
         }
@@ -694,11 +674,22 @@ class RestoreViewModel(
         }
     }
 
+    private fun backupSourceStatus(@StringRes label: Int, count: Int, partial: Boolean): AppText {
+        val source = text(label, count)
+        return if (partial) lines(source, text(R.string.restore_partial_source)) else source
+    }
+
+    private fun restoreResultStatus(result: RestoreOperation.RestoreResult, wifiFailed: Boolean): AppText {
+        val title = text(if (result.failCount > 0) R.string.restore_partial else R.string.restore_complete)
+        val counts = text(R.string.operation_result, result.successCount, result.failCount, result.elapsedMs / 1000)
+        return if (wifiFailed) lines(title, counts, text(R.string.restore_wifi_failed)) else lines(title, counts)
+    }
+
     private fun updateServiceNotification(
         context: Context,
         taskId: String,
         taskType: String,
-        statusText: String,
+        statusText: AppText,
         current: Int,
         total: Int,
         percent: Float?,
@@ -707,7 +698,7 @@ class RestoreViewModel(
             context = context,
             taskId = taskId,
             taskType = taskType,
-            statusText = statusText,
+            statusText = statusText.resolve(context.resources),
             current = current,
             total = total,
             percent = percent,

@@ -1,6 +1,9 @@
 package com.example.androidbackupgui.backup.restic
 
 import android.util.Log
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.AppInfo
 import com.example.androidbackupgui.backup.BackupFileIO
 import com.example.androidbackupgui.backup.core.AppDetailsBuilder
@@ -61,10 +64,12 @@ object ResticStreamBackup {
         backendUser: String,
         backendPass: String,
         backendShare: String,
-        onProgress: suspend (String) -> Unit = {},
+        onProgress: suspend (ResticTransferProgress) -> Unit = {},
     ): AppResult<ResticWrapper.BackupSummary> =
         withContext(Dispatchers.IO) {
-            val emit: suspend (String) -> Unit = { msg -> withContext(Dispatchers.Main) { onProgress(msg) } }
+            suspend fun emit(message: AppText, fraction: Float? = null) {
+                withContext(Dispatchers.Main) { onProgress(ResticTransferProgress(message, fraction)) }
+            }
 
             // ── 1. Create temporary work directory ──────
             val workDir = File(cacheDir, "stream_data")
@@ -75,7 +80,7 @@ object ResticStreamBackup {
             try {
                 // ── 2. Write metadata ─────────────────────
                 // 文件直接放在 workDir 根下，与普通备份结构一致
-                emit("正在准备元数据…")
+                emit(text(R.string.restic_prepare_metadata))
                 BackupFileIO.writeFileForBackup(
                     File(workDir, "appList.txt"),
                     apps.joinToString("\n") { it.packageName.value },
@@ -103,7 +108,7 @@ object ResticStreamBackup {
 
                 // ── 3. Backup APK files ───────────────────
                 // 统一使用 per-app 子目录结构，与普通备份和恢复代码兼容
-                emit("正在备份 APK 文件…")
+                emit(text(R.string.restic_backup_apks))
                 var apkCount = 0
                 for (app in apps) {
                     if (!coroutineContext.isActive) return@withContext err(AppError.Cancelled)
@@ -135,7 +140,7 @@ object ResticStreamBackup {
                         continue
                     }
 
-                    emit("备份数据: $pkgName (${index + 1}/${apps.size})")
+                    emit(text(R.string.restic_backup_data, pkgName, index + 1, apps.size))
 
                     // Force-stop app before data backup for consistency
                     if (pkgName !in listOf("bin.mt.plus", "com.termux", "bin.mt.plus.canary", ownPackageName)) {
@@ -166,7 +171,7 @@ object ResticStreamBackup {
                         )
                     val estimatedBytes = preCheck.output.trim().toLongOrNull() ?: 0L
                     if (estimatedBytes > MAX_STREAM_APP_SIZE_BYTES) {
-                        emit("⚠ $pkgName 数据过大 (${estimatedBytes / 1024 / 1024}MB)，跳过")
+                        emit(text(R.string.restic_skip_large_data, pkgName, estimatedBytes / 1024 / 1024))
                         Log.w(TAG, "backup: $pkgName too large (${estimatedBytes / 1024 / 1024}MB), skipping")
                         continue
                     }
@@ -191,11 +196,11 @@ object ResticStreamBackup {
                     }
                 }
 
-                emit("数据备份完成 (成功 $successCount, 失败 $failCount)，正在上传至 restic…")
+                emit(text(R.string.restic_upload_data, successCount, failCount))
 
                 if (failCount > 0) {
                     Log.w(TAG, "backup: $failCount app(s) failed tar, aborting restic backup")
-                    return@withContext err(AppError.Restic("tar failed for $failCount app(s)", -1, ""))
+                    return@withContext err(AppError.Restic("tar failed for $failCount app(s)", -1, "", displayText = text(R.string.restic_tar_failed, failCount)))
                 }
 
                 // ── 5. Run restic backup ──────────────────
@@ -232,20 +237,27 @@ object ResticStreamBackup {
                             try {
                                 val progress = resticJson.decodeFromString<ResticWrapper.ResticProgress>(line)
                                 if (progress.messageType == "status") {
-                                    val pct = "%.1f".format(progress.percentDone * 100)
                                     emit(
-                                        "上传进度: $pct% (${progress.filesDone}/${progress.totalFiles} 文件, ${progress.bytesDone / 1024 / 1024}/${progress.totalBytes / 1024 / 1024}MB)",
+                                        text(
+                                            R.string.restic_upload_progress,
+                                            progress.percentDone * 100,
+                                            progress.filesDone,
+                                            progress.totalFiles,
+                                            progress.bytesDone / 1024 / 1024,
+                                            progress.totalBytes / 1024 / 1024,
+                                        ),
+                                        progress.percentDone.toFloat().coerceIn(0f, 1f),
                                     )
                                 }
                             } catch (_: Exception) {
-                                if (line.length < 200) emit(line)
+                                if (line.length < 200) emit(AppText.Raw(line))
                             }
                         },
                     )
 
                 if (result.exitCode != 0) {
                     Log.e(TAG, "restic backup failed: exit=${result.exitCode} stderr=${result.stderr.take(500)}")
-                    return@withContext err(AppError.Restic("restic 备份失败", result.exitCode, result.stderr))
+                    return@withContext err(AppError.Restic("restic 备份失败", result.exitCode, result.stderr, displayText = text(R.string.restic_command_failed, "backup")))
                 }
 
                 // ── 6. Parse summary ─────────────────────
@@ -266,12 +278,12 @@ object ResticStreamBackup {
                     }
 
                 if (summary == null) {
-                    return@withContext err(AppError.Parse("restic 未返回摘要信息", ""))
+                    return@withContext err(AppError.Parse("restic 未返回摘要信息", "", displayText = text(R.string.restic_backup_summary_missing)))
                 }
 
                 // ── 7. Verify snapshot ───────────────────
                 val snapshotId = summary.snapshotId
-                emit("正在验证快照 ${snapshotId.take(8)}…")
+                emit(text(R.string.restic_verify_snapshot, snapshotId.take(8)))
                 val verified = try {
                     restic.executor.withBackend(
                         repoPath = repoPath,
@@ -297,7 +309,7 @@ object ResticStreamBackup {
 
                 if (!verified) {
                     Log.w(TAG, "backup: snapshot $snapshotId NOT found in snapshots list!")
-                    return@withContext err(AppError.Restic("快照验证失败: $snapshotId", -1, ""))
+                    return@withContext err(AppError.Restic("快照验证失败: $snapshotId", -1, "", displayText = text(R.string.restic_snapshot_verify_failed, snapshotId)))
                 }
                 Log.i(TAG, "backup: snapshot $snapshotId verified")
 
@@ -306,10 +318,10 @@ object ResticStreamBackup {
                 throw e
             } catch (e: Exception) {
                 LogUtil.e(TAG, "backup failed: ${e.message}")
-                err(AppError.Restic("流式备份异常: ${e.message}", -1, ""))
+                err(AppError.Restic("流式备份异常: ${e.message}", -1, "", displayText = text(R.string.backup_failed_detail, e.message ?: text(R.string.error_unknown))))
             } finally {
                 // ── 8. Cleanup ───────────────────────────
-                emit("正在清理临时文件…")
+                emit(text(R.string.restic_cleanup_temporary))
                 RootShell.exec("rm -rf '${workDir.absolutePath.shellEscape()}'")
                 Log.i(TAG, "Work dir cleaned up")
             }

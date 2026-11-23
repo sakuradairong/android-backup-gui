@@ -1,5 +1,7 @@
 package com.example.androidbackupgui.backup.restic
 
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.core.AppError
 import com.example.androidbackupgui.backup.core.AppResult
 import com.example.androidbackupgui.backup.core.err
@@ -58,7 +60,7 @@ class ResticSnapshotOps(
                 ) { env -> runner.runRestic(env, args) }
 
             if (result.exitCode != 0) {
-                return@withContext err(AppError.Restic("restic snapshots 失败", result.exitCode, result.stderr))
+                return@withContext err(AppError.Restic("restic snapshots 失败", result.exitCode, result.stderr, displayText = text(R.string.restic_command_failed, "snapshots")))
             }
 
             try {
@@ -68,7 +70,7 @@ class ResticSnapshotOps(
                     )
                 AppResult.Success(snapshots.sortedByDescending { it.time })
             } catch (e: Exception) {
-                err(AppError.Parse("解析快照 JSON 失败", e.message ?: ""))
+                err(AppError.Parse("解析快照 JSON 失败", e.message ?: "", displayText = text(R.string.restic_snapshot_parse_failed)))
             }
         }
 
@@ -119,7 +121,7 @@ class ResticSnapshotOps(
             if (result.exitCode == 0) {
                 AppResult.Success(result.stdout)
             } else {
-                err(AppError.Restic("restic forget 失败", result.exitCode, result.stderr))
+                err(AppError.Restic("restic forget 失败", result.exitCode, result.stderr, displayText = text(R.string.restic_command_failed, "forget")))
             }
         }
 }

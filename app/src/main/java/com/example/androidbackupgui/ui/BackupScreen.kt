@@ -23,6 +23,7 @@ import com.example.androidbackupgui.ui.theme.Spacing
  *
  * 业务逻辑在 [BackupViewModel] 中，UI 只负责渲染和事件转发。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
     val context = LocalContext.current
@@ -57,10 +58,7 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
                     Text(stringResource(R.string.action_scan))
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     FilterChip(
                         selected = state.sortMode == SortMode.NAME_ASC,
                         onClick = { viewModel.setSortMode(SortMode.NAME_ASC) },
@@ -85,7 +83,6 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
                             )
                         },
                     )
-                    Spacer(Modifier.width(Spacing.sm))
                     TextButton(onClick = { viewModel.selectAll() }) {
                         Text(stringResource(R.string.action_select_all))
                     }
@@ -109,14 +106,14 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
 
         ProgressBlock(
             isRunning = state.isRunning,
-            statusText = state.statusText,
+            statusText = state.statusText.asString(),
             progressCurrent = state.progressCurrent,
             progressTotal = state.progressTotal,
             progressStage = state.progressStage,
             progressPackageName = state.progressPackageName,
-            progressMessage = state.progressMessage,
+            progressMessage = state.progressMessage.asString(),
             progressPercent = state.progressPercent,
-            stageDisplayName = ::backupStageDisplayName,
+            stageLabelRes = ::backupStageLabelRes,
         )
 
         LazyColumn(

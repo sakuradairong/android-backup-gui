@@ -1,6 +1,9 @@
 package com.example.androidbackupgui.backup
 import android.content.Context
 import android.util.Log
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.core.LogUtil
 import com.example.androidbackupgui.backup.security.BinaryResolver
 import com.example.androidbackupgui.root.RootShell
@@ -29,7 +32,7 @@ object RestoreOperation {
         val total: Int,
         val packageName: String,
         val stage: String, // "install", "data", "obb", "ssaid", "permissions", "appdone" (per-app finish), "done" (reserved for overall)
-        val message: String,
+        val message: AppText,
     )
 
     @Serializable
@@ -117,25 +120,25 @@ object RestoreOperation {
                             val appBackupDir = File(backupCanonical, pkg).canonicalFile
                             if (!appBackupDir.path.startsWith(backupCanonical.path + File.separator)) {
                                 failAtomic.incrementAndGet()
-                                emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", "备份目录路径非法"))
+                                emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", text(R.string.operation_restore_invalid_folder)))
                                 return@withPermit
                             }
                             val dirExists = BackupFileIO.backupPathExists(appBackupDir)
                             LogUtil.i(TAG, "restoreApps: pkg=$pkg appBackupDir=${appBackupDir.absolutePath} exists=$dirExists")
                             if (!dirExists) {
                                 failAtomic.incrementAndGet()
-                                emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", "备份目录不存在"))
+                                emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", text(R.string.restore_folder_missing)))
                                 return@withPermit
                             }
 
                             // 1. Install APK
-                            emit(RestoreProgress(index + 1, packages.size, pkg, "install", "正在安装 APK…"))
+                            emit(RestoreProgress(index + 1, packages.size, pkg, "install", text(R.string.operation_restore_install)))
                             val installed = RestoreApkInstaller.installApk(pkg, appBackupDir, context.cacheDir)
                             LogUtil.i(TAG, "restoreApps: pkg=$pkg installApk result=$installed")
 
                             if (!installed) {
                                 failAtomic.incrementAndGet()
-                                emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", "安装失败"))
+                                emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", text(R.string.operation_restore_install_failed)))
                                 return@withPermit
                             }
 
@@ -146,16 +149,16 @@ object RestoreOperation {
                             }
 
                             // 3. Restore data
-                            emit(RestoreProgress(index + 1, packages.size, pkg, "data", "正在恢复数据…"))
+                            emit(RestoreProgress(index + 1, packages.size, pkg, "data", text(R.string.operation_restore_data)))
                             val dataOk = RestoreAppDataOps.restoreData(pkg, userId, appBackupDir, tarCmd, zstdCmd)
                             if (!dataOk) {
                                 failAtomic.incrementAndGet()
-                                emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", "数据恢复失败"))
+                                emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", text(R.string.operation_restore_data_failed)))
                                 return@withPermit
                             }
 
                             // 4. Restore OBB
-                            emit(RestoreProgress(index + 1, packages.size, pkg, "obb", "正在恢复 OBB…"))
+                            emit(RestoreProgress(index + 1, packages.size, pkg, "obb", text(R.string.operation_restore_obb)))
                             val obbOk = RestoreAppDataOps.restoreObb(pkg, appBackupDir, tarCmd, zstdCmd, userId)
                             if (!obbOk) {
                                 Log.w(TAG, "restoreApps: OBB restore failed for $pkg, continuing")
@@ -163,7 +166,7 @@ object RestoreOperation {
                             }
 
                             // 4.5 Restore external data (Android/data)
-                            emit(RestoreProgress(index + 1, packages.size, pkg, "data", "正在恢复外部数据…"))
+                            emit(RestoreProgress(index + 1, packages.size, pkg, "data", text(R.string.operation_restore_external)))
                             val extDataOk = RestoreAppDataOps.restoreExternalData(pkg, appBackupDir, tarCmd, zstdCmd, userId)
                             if (!extDataOk) {
                                 Log.w(TAG, "restoreApps: external data restore failed for $pkg, continuing")
@@ -171,18 +174,18 @@ object RestoreOperation {
                             }
 
                             // 5. Restore SSAID
-                            emit(RestoreProgress(index + 1, packages.size, pkg, "ssaid", "正在恢复 SSAID…"))
+                            emit(RestoreProgress(index + 1, packages.size, pkg, "ssaid", text(R.string.operation_restore_ssaid)))
                             RestoreAppDataOps.restoreSsaid(pkg, appBackupDir, userId)
 
                             // 6. Restore permissions
-                            emit(RestoreProgress(index + 1, packages.size, pkg, "permissions", "正在恢复权限…"))
+                            emit(RestoreProgress(index + 1, packages.size, pkg, "permissions", text(R.string.operation_restore_permissions)))
                             RestoreAppDataOps.restorePermissions(pkg, appBackupDir)
 
                             // 7. Fix data ownership and SELinux
                             RestoreAppDataOps.fixDataOwnership(pkg, userId) { pkgName -> resolveAppUid(pkgName) }
 
                             successAtomic.incrementAndGet()
-                            emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", "完成"))
+                            emit(RestoreProgress(index + 1, packages.size, pkg, "appdone", text(R.string.status_done)))
                         }
                     }
                 }

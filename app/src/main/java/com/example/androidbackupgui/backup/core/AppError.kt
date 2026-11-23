@@ -1,5 +1,9 @@
 package com.example.androidbackupgui.backup.core
 
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
+
 /**
  * 类型化应用错误层次。所有业务层错误统一为此 sealed interface。
  *
@@ -24,6 +28,9 @@ sealed interface AppError {
 
     /** 错误解决建议 */
     val suggestion: String?
+
+    /** Localized detail when this error is shown in the UI; message remains diagnostic text. */
+    val displayText: AppText? get() = null
 
     /**
      * 网络/IO 类错误。
@@ -86,7 +93,8 @@ sealed interface AppError {
         override val message: String,
         val exitCode: Int,
         val stderr: String,
-        override val suggestion: String? = null
+        override val suggestion: String? = null,
+        override val displayText: AppText? = null,
     ) : AppError
 
     /**
@@ -96,12 +104,14 @@ sealed interface AppError {
     data class Parse(
         override val message: String,
         val detail: String = "",
-        override val suggestion: String? = null
+        override val suggestion: String? = null,
+        override val displayText: AppText? = null,
     ) : AppError
 
     /** 操作被取消（用户中止或协程取消）。不应重试。 */
     data object Cancelled : AppError {
         override val message: String = "操作被取消"
+        override val displayText: AppText = text(R.string.error_operation_cancelled)
         override val suggestion: String? = null
     }
 }

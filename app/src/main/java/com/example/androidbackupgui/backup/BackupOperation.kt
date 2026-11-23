@@ -1,6 +1,9 @@
 package com.example.androidbackupgui.backup
 
 import android.util.Log
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.AppInfo
 import com.example.androidbackupgui.backup.core.AppDetailsBuilder
 import com.example.androidbackupgui.backup.core.LogUtil
@@ -38,7 +41,7 @@ object BackupOperation {
         val total: Int,
         val packageName: String,
         val stage: String, // "apk", "data", "obb", "ssaid", "appdone" (per-app finish), "done" (reserved for overall)
-        val message: String,
+        val message: AppText,
     )
 
     @Serializable
@@ -192,7 +195,7 @@ object BackupOperation {
                                 failAtomic.incrementAndGet()
                                 val pkg = app.packageName.value
                                 Log.e(TAG, "backupApps: $pkg backup failed: ${e.message}", e)
-                                emit(BackupProgress(index + 1, totalCount, pkg, "appdone", "备份失败: ${e.message}"))
+                                emit(BackupProgress(index + 1, totalCount, pkg, "appdone", text(R.string.operation_backup_app_failed)))
                             }
                         }
                     }.awaitAll()
@@ -291,11 +294,11 @@ object BackupOperation {
         // 1. Backup APK (only if version changed)
         if (apkChanged) {
             progressTracker.updateStage("apk", "正在备份 APK…")
-            emit(BackupProgress(index + 1, totalCount, pkgName, "apk", "正在备份 APK…"))
+            emit(BackupProgress(index + 1, totalCount, pkgName, "apk", text(R.string.operation_backup_apk)))
             val paths = appInfoCache.getApkPaths(pkgName)
             if (paths.isEmpty()) {
                 failAtomic.incrementAndGet()
-                emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", "APK 路径为空"))
+                emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", text(R.string.operation_backup_apk_path_missing)))
                 return
             }
             val cpOk =
@@ -309,18 +312,18 @@ object BackupOperation {
                 }
             if (!cpOk) {
                 failAtomic.incrementAndGet()
-                emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", "APK 备份失败"))
+                emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", text(R.string.operation_backup_apk_failed)))
                 return
             }
         } else {
             skippedAtomic.incrementAndGet()
             progressTracker.skipApp(pkgName, "APK无变化，跳过")
-            emit(BackupProgress(index + 1, totalCount, pkgName, "apk", "APK无变化，跳过"))
+            emit(BackupProgress(index + 1, totalCount, pkgName, "apk", text(R.string.operation_backup_apk_unchanged)))
         }
 
         // Keystore check - 使用缓存
         val hasKeystore = appInfoCache.hasKeystore(pkgName) ?: false
-        if (hasKeystore) emit(BackupProgress(index + 1, totalCount, pkgName, "data", "⚠ 包含密钥库条目"))
+        if (hasKeystore) emit(BackupProgress(index + 1, totalCount, pkgName, "data", text(R.string.operation_backup_keystore)))
 
         // App data changes independently of APK version; do not skip mutable
         // data based only on stale metadata from a previous backup.
@@ -340,9 +343,9 @@ object BackupOperation {
         // 2. Backup user data
         if (config.backupMode == 1 && config.backupUserData == 1) {
             if (pkgName in noDataBackup) {
-                emit(BackupProgress(index + 1, totalCount, pkgName, "data", "跳过数据备份（已排除）"))
+                emit(BackupProgress(index + 1, totalCount, pkgName, "data", text(R.string.operation_backup_data_excluded)))
             } else {
-                emit(BackupProgress(index + 1, totalCount, pkgName, "data", "正在备份数据…"))
+                emit(BackupProgress(index + 1, totalCount, pkgName, "data", text(R.string.operation_backup_data)))
                 val udResult = BackupAppDataOps.backupUserData(
                     context, pkgName, appDir, userId, config.compressionMethod,
                 )
@@ -350,7 +353,7 @@ object BackupOperation {
                 userDeSize = udResult.second
                 if (udResult.first == null) {
                     failAtomic.incrementAndGet()
-                    emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", "数据备份失败"))
+                    emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", text(R.string.operation_backup_data_failed)))
                     return
                 }
             }
@@ -360,11 +363,11 @@ object BackupOperation {
         if (config.backupMode == 1 && config.backupObbData == 1) {
             val hasObb = AppScanner.hasObbData(pkgName)
             if (hasObb) {
-                emit(BackupProgress(index + 1, totalCount, pkgName, "obb", "正在备份 OBB…"))
+                emit(BackupProgress(index + 1, totalCount, pkgName, "obb", text(R.string.operation_backup_obb)))
                 obbSize = BackupAppDataOps.backupObb(pkgName, appDir, config.compressionMethod)
                 if (obbSize == null) {
                     failAtomic.incrementAndGet()
-                    emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", "OBB 备份失败"))
+                    emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", text(R.string.operation_backup_obb_failed)))
                     return
                 }
             }
@@ -373,11 +376,11 @@ object BackupOperation {
         // 3.5 Backup external data
         if (config.backupMode == 1 && config.backupUserData == 1) {
             if (pkgName !in noDataBackup) {
-                emit(BackupProgress(index + 1, totalCount, pkgName, "data", "正在备份外部数据…"))
+                emit(BackupProgress(index + 1, totalCount, pkgName, "data", text(R.string.operation_backup_external)))
                 dataSize = BackupAppDataOps.backupExternalData(pkgName, appDir, userId, config.compressionMethod)
                 if (dataSize == null) {
                     failAtomic.incrementAndGet()
-                    emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", "外部数据备份失败"))
+                    emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", text(R.string.operation_backup_external_failed)))
                     return
                 }
             }
@@ -385,7 +388,7 @@ object BackupOperation {
 
         // 4. Backup SSAID
         progressTracker.updateStage("ssaid", "正在备份 SSAID…")
-        emit(BackupProgress(index + 1, totalCount, pkgName, "ssaid", "正在备份 SSAID…"))
+        emit(BackupProgress(index + 1, totalCount, pkgName, "ssaid", text(R.string.operation_backup_ssaid)))
         BackupAppDataOps.backupSsaid(pkgName, appDir, userId, ssaidCache)
 
         // Icon + permissions
@@ -425,7 +428,7 @@ object BackupOperation {
             )
 
         successAtomic.incrementAndGet()
-        emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", "完成"))
+        emit(BackupProgress(index + 1, totalCount, pkgName, "appdone", text(R.string.status_done)))
     }
 
     // Shim delegations to BackupFileIO / BackupAppDataOps have been removed:

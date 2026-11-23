@@ -105,9 +105,7 @@ fun ResticSection(
                         onValueChange = onResticBackendUrlChange,
                         label = {
                             Text(
-                                backendDisplay.urlHint.ifEmpty {
-                                    stringResource(R.string.config_repo_path)
-                                },
+                                stringResource(backendDisplay.urlHintRes ?: R.string.config_repo_path),
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),

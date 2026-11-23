@@ -6,9 +6,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.example.androidbackupgui.R
 
 class BackupService : Service() {
 
@@ -38,19 +40,24 @@ class BackupService : Service() {
         createNotificationChannel()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        createNotificationChannel()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START_BACKUP -> {
-                val statusText = intent.getStringExtra(EXTRA_STATUS_TEXT) ?: "正在备份…"
+                val statusText = intent.getStringExtra(EXTRA_STATUS_TEXT) ?: getString(R.string.notification_backup)
                 startForeground(NOTIFICATION_ID, createNotification(statusText, TASK_TYPE_BACKUP))
             }
             ACTION_START_TASK -> {
-                val statusText = intent.getStringExtra(EXTRA_STATUS_TEXT) ?: "正在处理…"
+                val statusText = intent.getStringExtra(EXTRA_STATUS_TEXT) ?: getString(R.string.stage_working)
                 val taskType = intent.getStringExtra(EXTRA_TASK_TYPE) ?: TASK_TYPE_BACKUP
                 startForeground(NOTIFICATION_ID, createNotification(statusText, taskType))
             }
             ACTION_UPDATE_TASK -> {
-                val statusText = intent.getStringExtra(EXTRA_STATUS_TEXT) ?: "正在处理…"
+                val statusText = intent.getStringExtra(EXTRA_STATUS_TEXT) ?: getString(R.string.stage_working)
                 val taskType = intent.getStringExtra(EXTRA_TASK_TYPE) ?: TASK_TYPE_BACKUP
                 val current = intent.getIntExtra(EXTRA_PROGRESS_CURRENT, 0)
                 val total = intent.getIntExtra(EXTRA_PROGRESS_TOTAL, 0)
@@ -81,10 +88,10 @@ class BackupService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "备份服务",
+                getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "后台任务持续运行通知"
+                description = getString(R.string.notification_channel_description)
                 setShowBadge(false)
             }
             val manager = getSystemService(NotificationManager::class.java)
@@ -100,10 +107,10 @@ class BackupService : Service() {
         percent: Float? = null,
     ): Notification {
         val title = when (taskType) {
-            TASK_TYPE_BACKUP -> "Android Backup - 备份中"
-            TASK_TYPE_RESTORE -> "Android Backup - 恢复中"
-            TASK_TYPE_RESTIC -> "Android Backup - Restic 同步中"
-            else -> "Android Backup"
+            TASK_TYPE_BACKUP -> getString(R.string.notification_backup)
+            TASK_TYPE_RESTORE -> getString(R.string.notification_restore)
+            TASK_TYPE_RESTIC -> getString(R.string.notification_restic)
+            else -> getString(R.string.app_name)
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -133,7 +140,7 @@ class BackupService : Service() {
         val cancelPendingIntent = PendingIntent.getService(this, 0, cancelIntent, cancelFlags)
         builder.addAction(
             android.R.drawable.ic_menu_close_clear_cancel,
-            "取消",
+            getString(R.string.action_cancel),
             cancelPendingIntent
         )
 

@@ -4,18 +4,19 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.lines
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.AndroidBackupServiceBridge
 import com.example.androidbackupgui.backup.AppInfo
 import com.example.androidbackupgui.backup.BackupConfig
 import com.example.androidbackupgui.backup.BackupOperation
-import com.example.androidbackupgui.backup.BackupProgressTracker
 import com.example.androidbackupgui.backup.BackupServiceBridge
 import com.example.androidbackupgui.backup.PackageName
 import com.example.androidbackupgui.backup.TaskCancellationRegistry
 import com.example.androidbackupgui.backup.WifiManager
-import com.example.androidbackupgui.backup.core.AppError
 import com.example.androidbackupgui.backup.core.AppResult
-import com.example.androidbackupgui.backup.core.ErrorSuggestionFactory
 import com.example.androidbackupgui.backup.restic.DefaultResticSessionFactory
 import com.example.androidbackupgui.backup.restic.ResticSessionFactory
 import com.example.androidbackupgui.backup.scan.AppScanner
@@ -42,14 +43,14 @@ data class BackupUiState(
     val excludeDataFromBackup: Set<String> = emptySet(),
     val sortMode: SortMode = SortMode.NAME_ASC,
     val showSystemApps: Boolean = false,
-    val statusText: String = "请先扫描应用",
+    val statusText: AppText = text(R.string.backup_start_prompt),
     val isRunning: Boolean = false,
     val isScanning: Boolean = false,
     val progressCurrent: Int = 0,
     val progressTotal: Int = 0,
     val progressStage: String = "",
     val progressPackageName: String = "",
-    val progressMessage: String = "",
+    val progressMessage: AppText = AppText.Empty,
     val progressPercent: Float? = null,
     val taskId: String = "",
 )
@@ -162,7 +163,7 @@ class BackupViewModel(
 
     fun scanApps(context: Context) {
         if (_state.value.isScanning) return
-        _state.update { it.copy(isScanning = true, statusText = "正在扫描应用…") }
+        _state.update { it.copy(isScanning = true, statusText = text(R.string.status_scanning)) }
         val config = _state.value.config
 
         currentJob =
@@ -192,15 +193,15 @@ class BackupViewModel(
                             excludeDataFromBackup = excludeSet,
                             statusText =
                                 if (excludeSet.isNotEmpty()) {
-                                    "共找到 ${apps.size} 个应用，${excludeSet.size} 个标记为仅APK"
+                                    text(R.string.backup_scan_exclusions, apps.size, excludeSet.size)
                                 } else {
-                                    "共找到 ${apps.size} 个应用，全部已选中"
+                                    text(R.string.backup_scan_done, apps.size)
                                 },
                             isScanning = false,
                         )
                     }
                 } catch (e: Exception) {
-                    _state.update { it.copy(statusText = "扫描应用失败: ${e.message}", isScanning = false) }
+                    _state.update { it.copy(statusText = text(R.string.backup_scan_failed, errorDetail(e.message)), isScanning = false) }
                 }
             }
     }
@@ -216,12 +217,12 @@ class BackupViewModel(
             it.copy(
                 isRunning = true,
                 taskId = taskId,
-                statusText = "开始备份 ${toBackup.size} 个应用…",
+                statusText = text(R.string.status_backing_up, toBackup.size),
                 progressCurrent = 0,
                 progressTotal = toBackup.size,
                 progressStage = "",
                 progressPackageName = "",
-                progressMessage = "",
+                progressMessage = AppText.Empty,
                 progressPercent = null,
             )
         }
@@ -238,7 +239,7 @@ class BackupViewModel(
                         context = context,
                         taskId = taskId,
                         taskType = BackupServiceBridge.TASK_TYPE_BACKUP,
-                        statusText = "正在备份 ${toBackup.size} 个应用…",
+                        statusText = context.getString(R.string.status_backing_up, toBackup.size),
                     )
 
                     val outputDir = File(s.config.outputPath.ifEmpty { context.filesDir.absolutePath })
@@ -257,7 +258,7 @@ class BackupViewModel(
                                     }
                                     _state.update {
                                         it.copy(
-                                            statusText = "[${progress.current}/${progress.total}] ${progress.packageName}: ${progress.message}",
+                                            statusText = text(R.string.operation_app_detail, progress.current, progress.total, progress.packageName, progress.message),
                                             progressCurrent = progress.current,
                                             progressTotal = progress.total,
                                             progressStage = progress.stage,
@@ -270,7 +271,9 @@ class BackupViewModel(
                                         context = context,
                                         taskId = taskId,
                                         taskType = BackupServiceBridge.TASK_TYPE_BACKUP,
-                                        statusText = "[${progress.current}/${progress.total}] ${progress.packageName}",
+                                        statusText = context.getString(
+                                            R.string.operation_app_progress, progress.current, progress.total, progress.packageName,
+                                        ),
                                         current = progress.current,
                                         total = progress.total,
                                         percent = null,
@@ -281,12 +284,15 @@ class BackupViewModel(
                     val failed = backupResult.failCount
                     _state.update {
                         it.copy(
-                            statusText = "备份${if (failed > 0) "完成（部分失败）" else "完成"}！成功: ${backupResult.successCount} 失败: $failed 耗时: ${backupResult.elapsedMs / 1000}s",
+                            statusText = lines(
+                                text(if (failed > 0) R.string.backup_partial else R.string.backup_complete),
+                                text(R.string.operation_result, backupResult.successCount, failed, backupResult.elapsedMs / 1000),
+                            ),
                             progressCurrent = backupResult.successCount,
                             progressTotal = toBackup.size,
                             progressStage = if (failed > 0) "partial" else "done",
                             progressPackageName = "",
-                            progressMessage = if (failed > 0) "失败 $failed 个" else "完成",
+                            progressMessage = if (failed > 0) text(R.string.operation_failed_count, failed) else text(R.string.status_done),
                             progressPercent = null,
                         )
                     }
@@ -301,52 +307,42 @@ class BackupViewModel(
                 } catch (e: TaskCancellationRegistry.CancellationException) {
                     _state.update {
                         it.copy(
-                            statusText = "备份已取消",
+                            statusText = text(R.string.backup_cancelled),
                             progressStage = "cancelled",
-                            progressMessage = "已取消",
+                            progressMessage = text(R.string.status_cancelled),
                         )
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     _state.update {
                         it.copy(
-                            statusText = "备份已取消",
+                            statusText = text(R.string.backup_cancelled),
                             progressStage = "cancelled",
-                            progressMessage = "已取消",
+                            progressMessage = text(R.string.status_cancelled),
                         )
                     }
                     throw e
                 } catch (e: Exception) {
-                    val error =
-                        when {
-                            e.message?.contains("EPERM", ignoreCase = true) == true -> {
-                                AppError.LocalIO("写入备份目录被拒绝", s.config.outputPath)
-                            }
-
-                            e.message?.contains("EACCES", ignoreCase = true) == true -> {
-                                AppError.LocalIO("权限不足", s.config.outputPath)
-                            }
-
-                            e.message?.contains("timeout", ignoreCase = true) == true -> {
-                                AppError.Network("网络超时", cause = e)
-                            }
-
-                            else -> {
-                                AppError.LocalIO("备份异常: ${e.message}", s.config.outputPath, cause = e)
-                            }
-                        }
-                    val errorInfo = ErrorSuggestionFactory.createSuggestion(error, "备份操作")
-                    val errorMessage =
-                        buildString {
-                            append(errorInfo.message)
-                            if (errorInfo.suggestion.isNotEmpty()) {
-                                append("\n建议: ${errorInfo.suggestion}")
-                            }
-                        }
+                    val storageHelp = text(
+                        if (s.config.outputPath.contains("/sdcard") || s.config.outputPath.contains("/storage")) {
+                            R.string.backup_storage_help
+                        } else {
+                            R.string.backup_permissions_help
+                        },
+                    )
+                    val errorMessage = when {
+                        e.message?.contains("EPERM", ignoreCase = true) == true ->
+                            lines(text(R.string.backup_directory_denied), storageHelp)
+                        e.message?.contains("EACCES", ignoreCase = true) == true ->
+                            lines(text(R.string.backup_permissions_denied), storageHelp)
+                        e.message?.contains("timeout", ignoreCase = true) == true ->
+                            lines(text(R.string.backup_timeout), text(R.string.backup_network_help))
+                        else -> lines(text(R.string.backup_failed_detail, errorDetail(e.message)), storageHelp)
+                    }
                     _state.update {
                         it.copy(
                             statusText = errorMessage,
                             progressStage = "partial",
-                            progressMessage = e.message ?: "异常",
+                            progressMessage = errorDetail(e.message),
                             progressPercent = null,
                         )
                     }
@@ -399,42 +395,36 @@ class BackupViewModel(
                     backendUser = s.config.resticBackendUser,
                     backendPass = backendPass,
                     backendShare = s.config.resticBackendShare,
-                    onProgress = { msg ->
-                        val pct =
-                            Regex("""(\d{1,3})(?:\.\d+)?%""")
-                                .find(msg)
-                                ?.groupValues
-                                ?.get(1)
-                                ?.toFloatOrNull()
-                                ?.div(100f)
-                                ?.coerceIn(0f, 1f)
+                    onProgress = { progress ->
                         _state.update {
                             it.copy(
-                                statusText = msg,
+                                statusText = progress.message,
                                 progressStage = "restic",
-                                progressMessage = msg,
-                                progressPercent = pct,
+                                progressMessage = progress.message,
+                                progressPercent = progress.fraction,
                             )
                         }
                         serviceBridge.updateProgress(
                             context = context,
                             taskId = taskId,
                             taskType = BackupServiceBridge.TASK_TYPE_RESTIC,
-                            statusText = msg,
+                            statusText = progress.message.resolve(context.resources),
                             current = 0,
                             total = 0,
-                            percent = pct,
+                            percent = progress.fraction,
                         )
                     },
                 ).let { result ->
                     when (result) {
                         is AppResult.Success -> {
-                            val summary = result.getOrNull()
+                            val summary = result.data
                             _state.update {
                                 it.copy(
-                                    statusText = "流式备份完成（不完整备份，仅包含部分数据）！ID: ${summary?.snapshotId?.take(
-                                        8,
-                                    )}… 新增: ${(summary?.dataAdded ?: 0) / 1024 / 1024} MB",
+                                    statusText = text(
+                                        R.string.backup_stream_complete,
+                                        summary.snapshotId.take(8),
+                                        summary.dataAdded / 1024 / 1024,
+                                    ),
                                 )
                             }
                         }
@@ -442,9 +432,9 @@ class BackupViewModel(
                         is AppResult.Failure -> {
                             _state.update {
                                 it.copy(
-                                    statusText = "流式备份失败: ${result.errorOrNull()?.message}",
+                                    statusText = text(R.string.backup_stream_failed, result.error.userDetail()),
                                     progressStage = "partial",
-                                    progressMessage = "上传失败",
+                                    progressMessage = text(R.string.backup_upload_failed),
                                     progressPercent = null,
                                 )
                             }
@@ -469,13 +459,14 @@ class BackupViewModel(
                             _state.update {
                                 it.copy(
                                     statusText =
-                                        "去重仓库: %.0f%% (%d/%d 个文件)".format(
+                                        text(
+                                            R.string.backup_dedup_progress,
                                             progress.percentDone * 100,
                                             progress.filesDone,
                                             progress.totalFiles,
                                         ),
                                     progressStage = "restic",
-                                    progressMessage = "上传中: %.0f%%".format(progress.percentDone * 100),
+                                    progressMessage = text(R.string.backup_upload_progress, progress.percentDone * 100),
                                     progressPercent = progress.percentDone.toFloat(),
                                 )
                             }
@@ -483,7 +474,7 @@ class BackupViewModel(
                                 context = context,
                                 taskId = taskId,
                                 taskType = BackupServiceBridge.TASK_TYPE_RESTIC,
-                                statusText = "上传中: %.0f%%".format(progress.percentDone * 100),
+                                statusText = context.getString(R.string.backup_upload_progress, progress.percentDone * 100),
                                 current = progress.filesDone,
                                 total = progress.totalFiles,
                                 percent = progress.percentDone.toFloat(),
@@ -493,12 +484,14 @@ class BackupViewModel(
                 ).let { result ->
                     when (result) {
                         is AppResult.Success -> {
-                            val summary = result.getOrNull()
+                            val summary = result.data
                             _state.update {
                                 it.copy(
-                                    statusText = "备份完成！Restic ID: ${summary?.snapshotId?.take(
-                                        8,
-                                    )}… 新增: ${(summary?.dataAdded ?: 0) / 1024 / 1024} MB",
+                                    statusText = text(
+                                        R.string.backup_snapshot_complete,
+                                        summary.snapshotId.take(8),
+                                        summary.dataAdded / 1024 / 1024,
+                                    ),
                                 )
                             }
                         }
@@ -506,9 +499,9 @@ class BackupViewModel(
                         is AppResult.Failure -> {
                             _state.update {
                                 it.copy(
-                                    statusText = "restic 快照失败: ${result.errorOrNull()?.message}",
+                                    statusText = text(R.string.backup_snapshot_failed, result.error.userDetail()),
                                     progressStage = "partial",
-                                    progressMessage = "上传失败",
+                                    progressMessage = text(R.string.backup_upload_failed),
                                     progressPercent = null,
                                 )
                             }

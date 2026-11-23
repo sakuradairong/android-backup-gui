@@ -70,7 +70,7 @@ fun LogScreen(viewModel: LogViewModel = viewModel()) {
         val exportMessage = uiState.value.exportMessage
         if (exportMessage != null) {
             Text(
-                text = exportMessage,
+                text = exportMessage.asString(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = Spacing.sm),
@@ -126,7 +126,7 @@ fun LogScreen(viewModel: LogViewModel = viewModel()) {
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = "${file.length() / 1024}KB",
+                            text = stringResource(R.string.log_file_size, file.length() / 1024),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -210,6 +210,13 @@ fun LogScreen(viewModel: LogViewModel = viewModel()) {
                                     MaterialTheme.typography.bodySmall.copy(
                                         fontFamily = FontFamily.Monospace,
                                     ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        uiState.value.totalLinesIfTruncated?.let { total ->
+                            Text(
+                                text = stringResource(R.string.log_truncated, uiState.value.logContent.size, total),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

@@ -200,7 +200,7 @@ class ResticWrapper(
         backendUser: String,
         backendPass: String,
         backendShare: String,
-        onProgress: suspend (String) -> Unit = {},
+        onProgress: suspend (ResticTransferProgress) -> Unit = {},
         ownPackageName: String = "",
     ): AppResult<BackupSummary> =
         ResticStreamBackup.backup(
@@ -236,7 +236,7 @@ class ResticWrapper(
         backendUser: String = "",
         backendPass: String = "",
         backendShare: String = "",
-        onProgress: suspend (String) -> Unit = {},
+        onProgress: suspend (ResticTransferProgress) -> Unit = {},
     ): AppResult<Unit> =
         restoreOp.restore(
             repoPath,

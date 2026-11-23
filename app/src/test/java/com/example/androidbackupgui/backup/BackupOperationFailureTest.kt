@@ -1,9 +1,11 @@
 package com.example.androidbackupgui.backup
 
 import android.content.Context
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.core.AppDetailsBuilder
-import com.example.androidbackupgui.backup.security.BinaryResolver
 import com.example.androidbackupgui.backup.scan.AppScanner
+import com.example.androidbackupgui.backup.security.BinaryResolver
 import com.example.androidbackupgui.root.RootShell
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -143,7 +145,7 @@ class BackupOperationFailureTest : FunSpec({
 
             result.failCount shouldBe 1
             result.successCount shouldBe 0
-            progress.any { it.stage == "appdone" && it.message.contains("数据备份失败") } shouldBe true
+            progress.any { it.stage == "appdone" && it.message == text(R.string.operation_backup_data_failed) } shouldBe true
         }
     }
 

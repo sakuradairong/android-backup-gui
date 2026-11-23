@@ -5,6 +5,9 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.core.LogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +25,8 @@ data class LogUiState(
     val logContent: List<String> = emptyList(),
     val isLoading: Boolean = false,
     /** 最近一次导出操作的提示消息，null 表示无消息（审查报告 L7）。 */
-    val exportMessage: String? = null,
+    val exportMessage: AppText? = null,
+    val totalLinesIfTruncated: Int? = null,
 )
 
 class LogViewModel(
@@ -48,6 +52,7 @@ class LogViewModel(
                 logFiles = files,
                 selectedFile = selected,
                 logContent = if (selected == null) emptyList() else state.logContent,
+                totalLinesIfTruncated = if (selected == null) null else state.totalLinesIfTruncated,
             )
         }
     }
@@ -56,8 +61,8 @@ class LogViewModel(
         _uiState.update { it.copy(selectedFile = file, isLoading = true) }
         viewModelScope.launch {
             // 审查报告 M4：避免对超大的日志文件一次性 readLines() 引发 OOM。
-            // 单次扫描统计总行数与前 MAX_LOG_LINES 行，超过则在尾部追加截断提示。
-            val display =
+            // 单次扫描统计总行数与前 MAX_LOG_LINES 行，界面负责显示本地化截断提示。
+            val (display, totalLinesIfTruncated) =
                 withContext(Dispatchers.IO) {
                     var count = 0
                     val acc = ArrayList<String>(MAX_LOG_LINES + 1)
@@ -67,12 +72,9 @@ class LogViewModel(
                             if (acc.size < MAX_LOG_LINES) acc.add(line)
                         }
                     }
-                    if (count > acc.size) {
-                        acc.add("…（日志过长，仅显示前 ${acc.size} 行，共 $count 行。完整内容请导出查看）")
-                    }
-                    acc
+                    acc to count.takeIf { it > acc.size }
                 }
-            _uiState.update { it.copy(logContent = display, isLoading = false) }
+            _uiState.update { it.copy(logContent = display, totalLinesIfTruncated = totalLinesIfTruncated, isLoading = false) }
         }
     }
 
@@ -100,10 +102,10 @@ class LogViewModel(
                                 true
                             } ?: false
                         // openOutputStream 返回 null 或复制异常时显式提示，不再静默失败（审查报告 L7）。
-                        if (written) "导出成功：${file.name}" else "导出失败：无法打开目标文件"
+                        if (written) text(R.string.log_export_success, file.name) else text(R.string.log_export_open_failed)
                     } catch (e: Exception) {
                         Log.e("LogViewModel", "导出日志失败", e)
-                        "导出失败：${e.message ?: "未知错误"}"
+                        text(R.string.log_export_error, errorDetail(e.message))
                     }
                 }
             _uiState.update { it.copy(exportMessage = message) }

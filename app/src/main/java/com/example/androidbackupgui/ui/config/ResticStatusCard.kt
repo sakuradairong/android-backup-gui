@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.example.androidbackupgui.R
 import com.example.androidbackupgui.ui.ResticStatus
+import com.example.androidbackupgui.ui.asString
 import com.example.androidbackupgui.ui.theme.Spacing
 
 /**
@@ -28,7 +29,7 @@ fun ResticStatusCard(
     ) {
         Column(modifier = Modifier.padding(Spacing.card)) {
             Text(
-                text = status.message,
+                text = status.message.asString(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

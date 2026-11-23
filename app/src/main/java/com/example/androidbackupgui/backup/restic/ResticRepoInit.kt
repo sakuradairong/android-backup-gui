@@ -1,6 +1,9 @@
 package com.example.androidbackupgui.backup.restic
 
 import android.util.Log
+import com.example.androidbackupgui.AppText
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.core.AppError
 import com.example.androidbackupgui.backup.core.AppResult
 import com.example.androidbackupgui.backup.core.err
@@ -71,7 +74,19 @@ class ResticRepoInit(
         if (result.exitCode == 1) {
             if (!isConfigExistsError(result.stderr)) {
                 // Exit code 1 from restic can also mean connection/backend errors (500, timeout, etc.)
-                return err(AppError.Restic("restic init 失败: ${result.stderr.take(300).trim()}", result.exitCode, result.stderr))
+                val detail = result.stderr.take(300).trim()
+                return err(
+                    AppError.Restic(
+                        "restic init 失败: $detail",
+                        result.exitCode,
+                        result.stderr,
+                        displayText = if (detail.isEmpty()) {
+                            text(R.string.restic_command_failed, "init")
+                        } else {
+                            text(R.string.restic_command_failed_detail, "init", detail)
+                        },
+                    ),
+                )
             }
             var verify = runner.runRestic(env, "snapshots", "--json")
             if (verify.exitCode == 0) {
@@ -90,12 +105,16 @@ class ResticRepoInit(
                 }
             }
             // Config exists but verification failed — diagnose the cause
-            val detail = diagnoseInitFailure(verify.stderr)
             return err(
-                AppError.Restic("仓库已存在但无法验证: $detail", verify.exitCode, verify.stderr),
+                AppError.Restic(
+                    "Existing repository could not be verified",
+                    verify.exitCode,
+                    verify.stderr,
+                    displayText = text(R.string.restic_repo_could_not_verify, diagnoseInitFailure(verify.stderr)),
+                ),
             )
         }
-        return err(AppError.Restic("restic init 失败", result.exitCode, result.stderr))
+        return err(AppError.Restic("restic init 失败", result.exitCode, result.stderr, displayText = text(R.string.restic_command_failed, "init")))
     }
 
     /** Check if [restic init]'s stderr indicates config already exists (vs a real error). */
@@ -114,7 +133,7 @@ class ResticRepoInit(
     }
 
     /** Parse restic stderr to produce a user-facing diagnosis string. */
-    private fun diagnoseInitFailure(stderr: String): String {
+    private fun diagnoseInitFailure(stderr: String): AppText {
         val lower = stderr.lowercase()
         return when {
             lower.contains("wrong password") ||
@@ -123,23 +142,28 @@ class ResticRepoInit(
                 lower.contains("wrong key") ||
                 lower.contains("invalid password") ||
                 lower.contains("decryption") -> {
-                "密码不正确，请确认仓库密码"
+                text(R.string.restic_diagnosis_wrong_password)
             }
 
             lower.contains("key") && (lower.contains("not found") || lower.contains("missing")) -> {
-                "密钥文件缺失，仓库可能已损坏"
+                text(R.string.restic_diagnosis_missing_key)
             }
 
             lower.contains("permission") || lower.contains("access denied") -> {
-                "权限不足，请检查目录权限"
+                text(R.string.restic_diagnosis_permission)
             }
 
             lower.contains("not a directory") || lower.contains("no such file") -> {
-                "仓库路径无效或不可访问"
+                text(R.string.restic_diagnosis_path)
             }
 
             else -> {
-                "仓库可能已损坏或密码不正确（${stderr.take(200).trim()}）"
+                val detail = stderr.take(200).trim()
+                if (detail.isEmpty()) {
+                    text(R.string.restic_diagnosis_unknown)
+                } else {
+                    text(R.string.restic_diagnosis_detail, detail)
+                }
             }
         }
     }

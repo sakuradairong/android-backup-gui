@@ -2,6 +2,10 @@
 
 Android 应用备份与恢复工具，通过 **root 权限** 实现应用的完整备份（APK + 用户数据 + OBB + SSAID + 权限 + WiFi 配置），集成 [restic](https://restic.net/) 实现增量去重备份，支持 SMB / WebDAV 远程仓库。
 
+应用界面支持英文和简体中文，默认跟随 Android 的语言设置，其他语言回退到英文。Android 13 及以上可在系统设置中单独选择应用语言。
+
+**App language:** Android Backup is available in English and Simplified Chinese. On Android 13 or later, open **Settings → Apps → Android Backup → Language** to change the app language. On older versions, the app follows the device language.
+
 ## 功能
 
 - **应用扫描** — 自动列出第三方应用，支持系统应用白名单

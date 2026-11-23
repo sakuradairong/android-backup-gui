@@ -1,5 +1,7 @@
 package com.example.androidbackupgui.backup.restic
 
+import com.example.androidbackupgui.AppText.Companion.text
+import com.example.androidbackupgui.R
 import com.example.androidbackupgui.backup.core.AppError
 import com.example.androidbackupgui.backup.core.AppResult
 import com.example.androidbackupgui.backup.core.err
@@ -61,7 +63,10 @@ class ResticMaintenance(
             if (result.exitCode == 0) {
                 AppResult.Success(result.stdout)
             } else {
-                err(AppError.Restic(failMessage, result.exitCode, result.stderr))
+                err(AppError.Restic(
+                    failMessage, result.exitCode, result.stderr,
+                    displayText = text(R.string.restic_command_failed, command),
+                ))
             }
         }
 
