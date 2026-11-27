@@ -28,15 +28,26 @@ jobs:
         run: ./gradlew test
 
       - name: Build release APK
-        if: ${{ github.event_name != 'pull_request' || (env.KEYSTORE_PASSWORD != '' && env.KEY_PASSWORD != '') }}
+        id: build_release
+        if: github.event_name == 'push'
         env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Skipping signed release APK build: signing secrets not configured."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+          ./gradlew assembleRelease
+          echo "built=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK
-        if: ${{ github.event_name != 'pull_request' || (env.KEYSTORE_PASSWORD != '' && env.KEY_PASSWORD != '') }}
+        if: github.event_name == 'push' && steps.build_release.outputs.built == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: app-release
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

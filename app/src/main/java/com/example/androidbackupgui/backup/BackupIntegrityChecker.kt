@@ -94,11 +94,7 @@ object BackupIntegrityChecker {
 
         // 3. 校验和验证
         val checksum = calculateChecksum(archivePath)
-        val checksumOk = if (expectedChecksum != null) {
-            checksum == expectedChecksum
-        } else {
-            true // 没有期望值时默认通过
-        }
+        val checksumOk = checksum != null && (expectedChecksum == null || checksum == expectedChecksum)
 
         return IntegrityCheckResult(
             packageName = packageName,
@@ -107,7 +103,11 @@ object BackupIntegrityChecker {
             tarStructureOk = true,
             checksumOk = checksumOk,
             checksum = checksum,
-            error = if (!checksumOk) "校验和不匹配" else null,
+            error = when {
+                checksum == null -> "无法计算校验和"
+                !checksumOk -> "校验和不匹配"
+                else -> null
+            },
         )
     }
 
@@ -204,25 +204,10 @@ object BackupIntegrityChecker {
             val appDir = File(backupDir, pkg)
             if (!appDir.exists()) continue
 
-            // 计算数据归档校验和
-            val dataArchive = findArchive(appDir, pkg, "data", isZstd)
-            if (dataArchive != null) {
-                val checksum = calculateChecksum(dataArchive.absolutePath)
-                checksums.add("$checksum  ${dataArchive.name}")
-            }
-
-            // 计算 OBB 归档校验和
-            val obbArchive = findArchive(appDir, pkg, "obb", isZstd)
-            if (obbArchive != null) {
-                val checksum = calculateChecksum(obbArchive.absolutePath)
-                checksums.add("$checksum  ${obbArchive.name}")
-            }
-
-            // 计算外部数据归档校验和
-            val extArchive = findArchive(appDir, pkg, "external_data", isZstd)
-            if (extArchive != null) {
-                val checksum = calculateChecksum(extArchive.absolutePath)
-                checksums.add("$checksum  ${extArchive.name}")
+            for (type in listOf("data", "obb", "external_data")) {
+                val archive = findArchive(appDir, pkg, type, isZstd) ?: continue
+                val checksum = calculateChecksum(archive.absolutePath) ?: return false
+                checksums.add("$checksum  ${archive.relativeTo(backupDir).path}")
             }
         }
 
@@ -273,11 +258,12 @@ object BackupIntegrityChecker {
     /**
      * 计算文件校验和。
      */
-    private suspend fun calculateChecksum(filePath: String): String {
+    private suspend fun calculateChecksum(filePath: String): String? {
         val escapedPath = filePath.shellEscape()
-        val command = "sha256sum '$escapedPath' 2>/dev/null | cut -d' ' -f1"
+        val command = "sha256sum < '$escapedPath'"
         val result = RootShell.exec(command)
-        return if (result.isSuccess) result.output.trim() else ""
+        if (!result.isSuccess) return null
+        return result.output.substringBefore(' ').takeIf { it.matches(Regex("[0-9a-f]{64}")) }
     }
 
     /**

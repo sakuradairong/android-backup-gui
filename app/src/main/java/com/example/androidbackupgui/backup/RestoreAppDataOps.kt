@@ -21,6 +21,9 @@ import java.io.File
 object RestoreAppDataOps {
     private const val TAG = "RestoreAppDataOps"
 
+    private fun isArchiveFor(name: String, stem: String): Boolean =
+        name == "$stem.tar" || name == "$stem.tar.gz" || name == "$stem.tar.zst"
+
     /**
      * Restore data archive contents to /data/data/<pkg> and /data/user_de/<userId>/<pkg>.
      * Returns true on success (anyExtracted or no archives present).
@@ -35,7 +38,7 @@ object RestoreAppDataOps {
         val fileNames =
             BackupFileIO
                 .listBackupFiles(appDir)
-                ?.filter { it.contains("_data.tar") }
+                ?.filter { isArchiveFor(it, "${packageName}_data") }
                 ?: run {
                     Log.w(TAG, "restoreData: appDir empty or null: ${appDir.absolutePath}")
                     return false
@@ -144,7 +147,7 @@ object RestoreAppDataOps {
         val obbNames =
             BackupFileIO
                 .listBackupFiles(appDir)
-                ?.filter { it.contains("_obb.tar") }
+                ?.filter { isArchiveFor(it, "${packageName}_obb") }
                 ?: return true
         if (obbNames.isEmpty()) return true
         val obbFiles = obbNames.map { File(appDir, it) }
@@ -223,7 +226,7 @@ object RestoreAppDataOps {
         val extNames =
             BackupFileIO
                 .listBackupFiles(appDir)
-                ?.filter { it.contains("_external_data.tar") }
+                ?.filter { isArchiveFor(it, "${packageName}_external_data") }
                 ?: return true
         if (extNames.isEmpty()) return true
 

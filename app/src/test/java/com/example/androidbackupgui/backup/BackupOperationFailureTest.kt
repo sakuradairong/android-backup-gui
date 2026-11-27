@@ -5,6 +5,7 @@ import com.example.androidbackupgui.backup.core.AppDetailsBuilder
 import com.example.androidbackupgui.backup.security.BinaryResolver
 import com.example.androidbackupgui.backup.scan.AppScanner
 import com.example.androidbackupgui.root.RootShell
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
@@ -13,6 +14,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import java.io.File
+import java.io.IOException
 
 /**
  * 验证 [BackupOperation.backupApps] 在输出目录非法、APK 路径为空、
@@ -82,17 +84,28 @@ class BackupOperationFailureTest : FunSpec({
     fun appInfo(pkg: String) = AppInfo(packageName = PackageName(pkg))
 
     context("early failures") {
-        test("输出目录包含 /Android/ 时直接返回零结果") {
-            val result = BackupOperation.backupApps(
-                context = context,
-                apps = listOf(appInfo("com.example.app")),
-                config = BackupConfig(),
-                outputDir = File("/storage/emulated/0/Android/data/test"),
-            )
+        test("输出目录包含 /Android/ 时备份失败") {
+            shouldThrow<IOException> {
+                BackupOperation.backupApps(
+                    context = context,
+                    apps = listOf(appInfo("com.example.app")),
+                    config = BackupConfig(),
+                    outputDir = File("/storage/emulated/0/Android/data/test"),
+                )
+            }
+        }
 
-            result.failCount shouldBe 0
-            result.successCount shouldBe 0
-            result.outputDir shouldBe "/storage/emulated/0/Android/data/test"
+        test("无法写入应用清单时不返回可上传的目录") {
+            coEvery { BackupFileIO.writeFileForBackup(match { it.name == "appList.txt" }, any()) } returns false
+            shouldThrow<IOException> {
+                BackupOperation.backupApps(
+                    context = context,
+                    apps = listOf(appInfo("com.example.app")),
+                    config = BackupConfig(),
+                    outputDir = tempDir,
+                    appInfoCache = mockk(relaxed = true),
+                )
+            }.message!!.contains("appList.txt") shouldBe true
         }
     }
 

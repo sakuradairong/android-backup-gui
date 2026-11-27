@@ -22,6 +22,7 @@ import kotlinx.serialization.Serializable
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -86,8 +87,7 @@ object BackupOperation {
             // Safety check: refuse to backup inside Android/data directories
             val absOut = outputDir.absolutePath
             if (absOut.contains("/Android/")) {
-                LogUtil.e(TAG, "backupApps: refusing to backup inside Android/ directory: $absOut")
-                return@withContext BackupResult(0, 0, 0, absOut, 0)
+                throw IOException("不能在 Android/ 目录内备份: $absOut")
             }
 
             val compressionMethod = BackupConfig.normalizeCompressionMethod(config.compressionMethod)
@@ -95,8 +95,7 @@ object BackupOperation {
             // Create backup structure
             val backupRoot = File(outputDir, "Backup_${compressionMethod}_$userId")
             if (!BackupFileIO.mkdirsForBackup(backupRoot)) {
-                LogUtil.e(TAG, "backupApps: cannot create output dir ${backupRoot.absolutePath}")
-                return@withContext BackupResult(0, 0, 0, outputDir.absolutePath, 0)
+                throw IOException("无法创建备份目录: ${backupRoot.absolutePath}")
             }
             LogUtil.i(TAG, "backupApps: starting backup of ${apps.size} apps to ${backupRoot.absolutePath}")
 
@@ -125,15 +124,13 @@ object BackupOperation {
             // Write app list — includes ALL packages in [apps] (selected + legacy from snapshot)
             val appListFile = File(backupRoot, "appList.txt")
             if (!BackupFileIO.writeFileForBackup(appListFile, apps.joinToString("\n") { it.packageName.value })) {
-                LogUtil.e(TAG, "backupApps: failed to write appList.txt")
-                return@withContext BackupResult(0, 0, 0, outputDir.absolutePath, 0)
+                throw IOException("无法写入备份文件: ${appListFile.absolutePath}")
             }
 
             // Write metadata JSON — fresh metadata for selected apps, legacy for historical apps
             val metaFile = File(backupRoot, "app_details.json")
             if (!BackupFileIO.writeFileForBackup(metaFile, AppDetailsBuilder.buildAppDetailsJson(apps, legacyApps, cache = appInfoCache))) {
-                LogUtil.e(TAG, "backupApps: failed to write app_details.json")
-                return@withContext BackupResult(0, 0, 0, outputDir.absolutePath, 0)
+                throw IOException("无法写入备份文件: ${metaFile.absolutePath}")
             }
 
             val backupTargets = if (includePkgs.isEmpty()) apps else apps.filter { it.packageName.value in includePkgs }
@@ -203,7 +200,9 @@ object BackupOperation {
 
             // Re-write metadata files with enhanced app_details.json (includes per-app extas)
             val metaJson = AppDetailsBuilder.buildAppDetailsJson(apps, legacyApps, perAppExtraMap.ifEmpty { null })
-            BackupFileIO.writeFileForBackup(File(backupRoot, "app_details.json"), metaJson)
+            if (!BackupFileIO.writeFileForBackup(metaFile, metaJson)) {
+                throw IOException("无法写入备份文件: ${metaFile.absolutePath}")
+            }
 
             // 备份完整性校验（可选）
             if (successAtomic.get() > 0) {
